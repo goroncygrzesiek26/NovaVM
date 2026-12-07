@@ -20,6 +20,11 @@ import java.io.File
 import java.io.IOException
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import org.apache.commons.compress.archivers.ar.ArArchiveEntry
+import org.apache.commons.compress.archivers.ar.ArArchiveOutputStream
+import org.apache.commons.compress.archivers.tar.TarArchiveEntry
+import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream
+import org.apache.commons.compress.compressors.xz.XZCompressorOutputStream
 
 /**
  * Pure JVM tests for the runtime installer and ROM downloader (no network access).
@@ -225,6 +230,54 @@ class RuntimeAndDownloaderTest {
         assertEquals("qemu-img", created.first().name)
         assertFalse(File(m.binDir, "qemu-system-x86_64").exists())
         assertTrue(File(m.binDir, "qemu-img").isFile)
+    }
+
+    @Test
+    fun `importRuntimeArchive extracts elf binaries from deb ar plus data tar xz`() {
+        val m = manager()
+        val deb = debOf(
+            mapOf(
+                "./data/data/com.termux/files/usr/bin/qemu-system-aarch64" to elfBytes,
+                "./data/data/com.termux/files/usr/bin/qemu-system-x86_64" to elfBytes,
+                "./data/data/com.termux/files/usr/share/doc/README" to "ignore".toByteArray()
+            )
+        )
+
+        val created = m.importRuntimeArchive(ByteArrayInputStream(deb))
+
+        assertEquals(2L, created.size.toLong())
+        assertTrue(File(m.binDir, "qemu-system-aarch64").canExecute())
+        assertTrue(File(m.binDir, "qemu-system-x86_64").canExecute())
+        assertFalse(File(m.binDir, "README").exists())
+    }
+
+    private fun debOf(entries: Map<String, ByteArray>): ByteArray {
+        val tarXzOut = ByteArrayOutputStream()
+        XZCompressorOutputStream(tarXzOut).use { xz ->
+            TarArchiveOutputStream(xz).use { tar ->
+                tar.setLongFileMode(TarArchiveOutputStream.LONGFILE_POSIX)
+                entries.forEach { (path, bytes) ->
+                    val entry = TarArchiveEntry(path)
+                    entry.size = bytes.size.toLong()
+                    tar.putArchiveEntry(entry)
+                    tar.write(bytes)
+                    tar.closeArchiveEntry()
+                }
+            }
+        }
+        val dataTarXz = tarXzOut.toByteArray()
+        val debOut = ByteArrayOutputStream()
+        ArArchiveOutputStream(debOut).use { ar ->
+            val debianBinary = "2.0\n".toByteArray()
+            ar.putArchiveEntry(ArArchiveEntry("debian-binary", debianBinary.size.toLong()))
+            ar.write(debianBinary)
+            ar.closeArchiveEntry()
+
+            ar.putArchiveEntry(ArArchiveEntry("data.tar.xz", dataTarXz.size.toLong()))
+            ar.write(dataTarXz)
+            ar.closeArchiveEntry()
+        }
+        return debOut.toByteArray()
     }
 
     // ------------------------------------------------ Downloader pure helpers & state

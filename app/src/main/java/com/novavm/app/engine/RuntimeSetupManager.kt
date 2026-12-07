@@ -1,10 +1,16 @@
 package com.novavm.app.engine
 
 import com.novavm.app.data.VmArchitecture
+import java.io.BufferedInputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.util.zip.ZipInputStream
+import org.apache.commons.compress.archivers.ar.ArArchiveInputStream
+import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
+import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
+import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream
+import org.apache.commons.compress.compressors.xz.XZCompressorInputStream
 
 /**
  * Installation layout and importer for runtime assets (QEMU executables + UEFI firmware).
@@ -176,10 +182,11 @@ class RuntimeSetupManager(val rootDir: File) {
     }
 
     /**
-     * Extracts allowlisted components from a `.zip` runtime archive.
+     * Extracts allowlisted components from a `.zip` or `.deb` (`ar` + `data.tar.{xz,gz,bz2}`) runtime archive.
      *
      * Safety checks:
-     * - Validates every entry name and rejects `..`, absolute paths, or drive prefixes (Zip-Slip);
+     * - Detects archive format by header magic (`!<arch>\n` for `.deb`, otherwise `.zip`);
+     * - Validates every entry name and rejects `..`, absolute paths, or drive prefixes (Zip-Slip / Tar-Slip);
      * - Double-checks the target path via canonical path to ensure it stays inside `runtime/`;
      * - Aborts immediately if total extracted bytes exceed [MAX_ARCHIVE_BYTES];
      * - Skips non-allowlisted entries and QEMU binaries that fail ELF validation;
@@ -188,11 +195,79 @@ class RuntimeSetupManager(val rootDir: File) {
      * @return List of files actually written (in archive order).
      */
     fun importRuntimeArchive(input: InputStream): List<File> {
+        val buffered = if (input.markSupported()) input else BufferedInputStream(input)
+        val magic = ByteArray(8)
+        buffered.mark(magic.size)
+        val readCount = buffered.read(magic)
+        buffered.reset()
+
+        val isDebAr = readCount == 8 &&
+            magic[0] == '!'.code.toByte() &&
+            magic[1] == '<'.code.toByte() &&
+            magic[2] == 'a'.code.toByte() &&
+            magic[3] == 'r'.code.toByte() &&
+            magic[4] == 'c'.code.toByte() &&
+            magic[5] == 'h'.code.toByte() &&
+            magic[6] == '>'.code.toByte() &&
+            magic[7] == '\n'.code.toByte()
+
+        return if (isDebAr) {
+            importDebArchive(buffered)
+        } else {
+            importZipArchive(buffered)
+        }
+    }
+
+    private fun importDebArchive(input: InputStream): List<File> {
         val created = mutableListOf<File>()
         var extractedBytes = 0L
         val canonicalRoot = runtimeDir.canonicalFile
 
-        ZipInputStream(input.buffered()).use { zip ->
+        ArArchiveInputStream(input).use { ar ->
+            while (true) {
+                val arEntry = ar.nextEntry ?: break
+                val arName = arEntry.name.trimEnd('/')
+                if (!arName.startsWith("data.tar")) continue
+
+                val tarPayload: InputStream = when {
+                    arName.endsWith(".xz") -> XZCompressorInputStream(ar)
+                    arName.endsWith(".gz") -> GzipCompressorInputStream(ar)
+                    arName.endsWith(".bz2") -> BZip2CompressorInputStream(ar)
+                    arName == "data.tar" -> ar
+                    else -> throw IOException("Unsupported .deb payload compression: $arName")
+                }
+
+                TarArchiveInputStream(tarPayload).use { tar ->
+                    while (true) {
+                        val entry = tar.nextEntry ?: break
+                        if (!entry.isFile) continue
+                        val rawName = entry.name
+                        val name = fileNameOf(rawName)
+                        if (name !in ALLOWED_NAMES) continue
+
+                        val written = extractArchiveEntry(
+                            entryStream = tar,
+                            rawName = rawName,
+                            name = name,
+                            canonicalRoot = canonicalRoot,
+                            currentExtractedBytes = extractedBytes
+                        )
+                        extractedBytes = written.second
+                        written.first?.let { created += it }
+                    }
+                }
+                break
+            }
+        }
+        return created
+    }
+
+    private fun importZipArchive(input: InputStream): List<File> {
+        val created = mutableListOf<File>()
+        var extractedBytes = 0L
+        val canonicalRoot = runtimeDir.canonicalFile
+
+        ZipInputStream(input).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
                 if (entry.isDirectory) {
@@ -207,60 +282,83 @@ class RuntimeSetupManager(val rootDir: File) {
                     continue
                 }
 
-                val isExecutable = name in EXECUTABLE_NAMES
-                val target = File(if (isExecutable) binDir else firmwareDir, name)
-                val parent = target.parentFile ?: throw IOException("Invalid runtime directory: ${target.absolutePath}")
-                ensureDir(parent)
-
-                val canonicalTarget = target.absoluteFile.canonicalFile
-                if (!canonicalTarget.path.startsWith(canonicalRoot.path + File.separator)) {
-                    throw IOException("Archive contains illegal path: $rawName")
-                }
-
-                val temp = File(parent, name + TMP_SUFFIX)
-                temp.delete()
-                var entryBytes = 0L
-                try {
-                    temp.outputStream().use { output ->
-                        val buffer = ByteArray(COPY_BUFFER)
-                        while (true) {
-                            val read = zip.read(buffer)
-                            if (read < 0) break
-                            entryBytes += read
-                            extractedBytes += read
-                            if (extractedBytes > MAX_ARCHIVE_BYTES) {
-                                throw IOException("Archive exceeds $MAX_ARCHIVE_LABEL limit; extraction aborted")
-                            }
-                            output.write(buffer, 0, read)
-                        }
-                    }
+                val written = try {
+                    extractArchiveEntry(
+                        entryStream = zip,
+                        rawName = rawName,
+                        name = name,
+                        canonicalRoot = canonicalRoot,
+                        currentExtractedBytes = extractedBytes
+                    )
                 } catch (error: Throwable) {
-                    temp.delete()
                     runCatching { zip.closeEntry() }
                     throw error
                 }
                 zip.closeEntry()
-
-                if (entryBytes <= 0L) {
-                    temp.delete()
-                    continue
-                }
-                if (isExecutable && !isValidElfBinary(temp)) {
-                    temp.delete()
-                    continue
-                }
-                if (target.exists()) target.delete()
-                if (!temp.renameTo(target)) {
-                    temp.copyTo(target, overwrite = true)
-                    temp.delete()
-                }
-                if (isExecutable) {
-                    target.setExecutable(true, false)
-                }
-                created += target
+                extractedBytes = written.second
+                written.first?.let { created += it }
             }
         }
         return created
+    }
+
+    private fun extractArchiveEntry(
+        entryStream: InputStream,
+        rawName: String,
+        name: String,
+        canonicalRoot: File,
+        currentExtractedBytes: Long
+    ): Pair<File?, Long> {
+        var extractedBytes = currentExtractedBytes
+        val isExecutable = name in EXECUTABLE_NAMES
+        val target = File(if (isExecutable) binDir else firmwareDir, name)
+        val parent = target.parentFile ?: throw IOException("Invalid runtime directory: ${target.absolutePath}")
+        ensureDir(parent)
+
+        val canonicalTarget = target.absoluteFile.canonicalFile
+        if (!canonicalTarget.path.startsWith(canonicalRoot.path + File.separator)) {
+            throw IOException("Archive contains illegal path: $rawName")
+        }
+
+        val temp = File(parent, name + TMP_SUFFIX)
+        temp.delete()
+        var entryBytes = 0L
+        try {
+            temp.outputStream().use { output ->
+                val buffer = ByteArray(COPY_BUFFER)
+                while (true) {
+                    val read = entryStream.read(buffer)
+                    if (read < 0) break
+                    entryBytes += read
+                    extractedBytes += read
+                    if (extractedBytes > MAX_ARCHIVE_BYTES) {
+                        throw IOException("Archive exceeds $MAX_ARCHIVE_LABEL limit; extraction aborted")
+                    }
+                    output.write(buffer, 0, read)
+                }
+            }
+        } catch (error: Throwable) {
+            temp.delete()
+            throw error
+        }
+
+        if (entryBytes <= 0L) {
+            temp.delete()
+            return null to extractedBytes
+        }
+        if (isExecutable && !isValidElfBinary(temp)) {
+            temp.delete()
+            return null to extractedBytes
+        }
+        if (target.exists()) target.delete()
+        if (!temp.renameTo(target)) {
+            temp.copyTo(target, overwrite = true)
+            temp.delete()
+        }
+        if (isExecutable) {
+            target.setExecutable(true, false)
+        }
+        return target to extractedBytes
     }
 
     // --------------------------------------------------------------- helpers
