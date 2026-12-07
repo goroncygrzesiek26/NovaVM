@@ -1092,6 +1092,24 @@ private fun SnapshotLogTab(profile: VmProfile, state: NovaUiState, vm: NovaVmVie
                     fontSize = 12.sp
                 )
             } else {
+                val clipboard = LocalClipboardManager.current
+                val context = LocalContext.current
+                OutlinedButton(
+                    onClick = {
+                        clipboard.setText(AnnotatedString(log.joinToString("\n")))
+                        Toast.makeText(context, "Copied ${log.size} log lines", Toast.LENGTH_SHORT).show()
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        Icons.Default.ContentCopy,
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("Copy All Logs", fontSize = 12.sp)
+                }
+                Spacer(Modifier.height(8.dp))
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
