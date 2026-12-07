@@ -87,10 +87,10 @@ import java.util.Locale
 import kotlinx.coroutines.delay
 
 /**
- * 虚拟 Android 桌面里可以打开的应用。
+ * Apps available inside the virtual Android desktop.
  *
- * 这些「应用」都是 NovA VM 自己绘制的 Compose 界面，不依赖客户机镜像；
- * 因此无需等待 ROM 启动即可演示完整交互（沙盒桌面模式）。
+ * These "apps" are Compose screens rendered directly by NovaVM without relying on a guest image,
+ * enabling interactive sandbox desktop demos immediately without waiting for a ROM boot.
  */
 enum class VirtualAppId {
     SETTINGS,
@@ -103,24 +103,24 @@ enum class VirtualAppId {
 
 private const val SHARE_PATH = "/mnt/novavm_share"
 
-/** 桌面图标 / 标题栏使用的中文名称。 */
+/** Display names used for desktop icons and app title bars. */
 private fun appLabel(id: VirtualAppId): String = when (id) {
-    VirtualAppId.SETTINGS -> "系统设置"
-    VirtualAppId.FILES -> "文件管理"
-    VirtualAppId.TERMINAL -> "终端 Shell"
-    VirtualAppId.GPS -> "虚拟定位"
-    VirtualAppId.APPS -> "已装应用"
-    VirtualAppId.RUNTIME_GUIDE -> "运行环境"
+    VirtualAppId.SETTINGS -> "Settings"
+    VirtualAppId.FILES -> "Files"
+    VirtualAppId.TERMINAL -> "Terminal"
+    VirtualAppId.GPS -> "Virtual GPS"
+    VirtualAppId.APPS -> "Apps"
+    VirtualAppId.RUNTIME_GUIDE -> "Runtime"
 }
 
-/** 标题栏副标题，提示该应用的作用。 */
+/** Title bar subtitle describing each virtual app. */
 private fun appSubtitle(id: VirtualAppId): String = when (id) {
-    VirtualAppId.SETTINGS -> "查看当前虚拟设备的完整参数"
-    VirtualAppId.FILES -> "$SHARE_PATH · 宿主共享文件"
+    VirtualAppId.SETTINGS -> "Inspect full virtual device parameters"
+    VirtualAppId.FILES -> "$SHARE_PATH · Host shared files"
     VirtualAppId.TERMINAL -> "Android 14 · toybox sh"
-    VirtualAppId.GPS -> "NMEA 注入 · 虚拟位置"
-    VirtualAppId.APPS -> "从宿主导入的 APK 暂存区"
-    VirtualAppId.RUNTIME_GUIDE -> "免镜像交互式桌面说明"
+    VirtualAppId.GPS -> "NMEA injection · Virtual location"
+    VirtualAppId.APPS -> "Staging area for APKs imported from host"
+    VirtualAppId.RUNTIME_GUIDE -> "Image-free interactive desktop guide"
 }
 
 private fun appIcon(id: VirtualAppId): ImageVector = when (id) {
@@ -142,13 +142,12 @@ private fun appGradient(id: VirtualAppId): List<Color> = when (id) {
 }
 
 /**
- * VMOS Pro 风格的虚拟 Android OS 桌面。
+ * VMOS Pro-style virtual Android OS desktop.
  *
- * 层次结构：动态渐变壁纸 → 虚拟状态栏 → 桌面（时间卡片 / 应用图标网格 / 快捷入口）
- * → 内嵌虚拟应用窗口 → 多任务最近应用视图。
+ * Layer hierarchy: animated gradient wallpaper -> virtual status bar -> desktop
+ * (clock card / app icon grid / quick shortcuts) -> embedded virtual app window -> recents overlay.
  *
- * 所有文案均为简体中文；所有数据都来自 [profile]，因此同一份 Compose 可以
- * 直接复用在不同的虚拟机之间。
+ * All data is driven by [profile], so the same composable works across any VM instance.
  */
 @Composable
 fun VirtualAndroidDesktop(
@@ -221,7 +220,7 @@ fun VirtualAndroidDesktop(
     }
 }
 
-// region 壁纸与状态栏
+// region Wallpaper and Status Bar
 
 @Composable
 private fun VirtualWallpaper(shift: Float) {
@@ -284,7 +283,7 @@ private fun VirtualStatusBar(profile: VmProfile, timeText: String) {
     val batteryLevel =
         if (sensors.batteryOverrideEnabled) sensors.batteryLevel.coerceIn(0, 100) else 100
     val charging = sensors.batteryOverrideEnabled && sensors.batteryCharging
-    val carrier = profile.extendedIdentity.carrierName.ifBlank { "NovA VM 虚拟网络" }
+    val carrier = profile.extendedIdentity.carrierName.ifBlank { "NovaVM Virtual Network" }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -309,7 +308,7 @@ private fun VirtualStatusBar(profile: VmProfile, timeText: String) {
         Spacer(modifier = Modifier.weight(1f))
         Icon(
             imageVector = Icons.Filled.Wifi,
-            contentDescription = "Wi-Fi 已连接",
+            contentDescription = "Wi-Fi connected",
             tint = NovaPalette.TextSecondary,
             modifier = Modifier.size(15.dp)
         )
@@ -317,7 +316,7 @@ private fun VirtualStatusBar(profile: VmProfile, timeText: String) {
             Spacer(modifier = Modifier.width(8.dp))
             Icon(
                 imageVector = Icons.Filled.Place,
-                contentDescription = "虚拟定位已开启",
+                contentDescription = "Virtual GPS enabled",
                 tint = NovaPalette.Cyan,
                 modifier = Modifier.size(15.dp)
             )
@@ -339,7 +338,7 @@ private fun VirtualStatusBar(profile: VmProfile, timeText: String) {
         Spacer(modifier = Modifier.width(4.dp))
         Icon(
             imageVector = if (charging) Icons.Filled.BatteryChargingFull else Icons.Filled.BatteryFull,
-            contentDescription = if (charging) "正在充电" else "电池",
+            contentDescription = if (charging) "Charging" else "Battery",
             tint = if (charging) NovaPalette.Emerald else NovaPalette.TextPrimary,
             modifier = Modifier.size(17.dp)
         )
@@ -365,7 +364,7 @@ private fun StatusBadge(text: String, color: Color) {
 
 // endregion
 
-// region 桌面
+// region Desktop
 
 @Composable
 private fun DesktopHome(
@@ -412,7 +411,7 @@ private fun DesktopHome(
 private fun ClockCard(profile: VmProfile, timeText: String) {
     val location = profile.virtualLocation
     val dateText = remember {
-        SimpleDateFormat("M月d日 EEEE", Locale.CHINA).format(Date())
+        SimpleDateFormat("EEE, MMM d", Locale.US).format(Date())
     }
     Column(
         modifier = Modifier
@@ -453,7 +452,7 @@ private fun ClockCard(profile: VmProfile, timeText: String) {
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
-                text = "伪装机型 · ${profile.deviceSpoof.model}",
+                text = "Spoofed Model · ${profile.deviceSpoof.model}",
                 style = MaterialTheme.typography.bodySmall,
                 color = NovaPalette.TextPrimary,
                 maxLines = 1,
@@ -471,10 +470,10 @@ private fun ClockCard(profile: VmProfile, timeText: String) {
             Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = if (location.enabled) {
-                    "当前虚拟位置 · ${location.presetName} " +
+                    "Virtual Location · ${location.presetName} " +
                         "${formatCoord(location.latitude)}, ${formatCoord(location.longitude)}"
                 } else {
-                    "当前虚拟位置 · 未开启（真实 GPS 不会被改写）"
+                    "Virtual Location · Off (real GPS is not overridden)"
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = NovaPalette.TextSecondary,
@@ -563,12 +562,12 @@ private fun ReadyStrip(onOpenHostRoms: () -> Unit) {
         )
         Spacer(modifier = Modifier.width(8.dp))
         Text(
-            text = "沙盒桌面模式 · 已就绪",
+            text = "Sandbox Desktop · Ready",
             style = MaterialTheme.typography.labelMedium,
             color = NovaPalette.TextSecondary
         )
         Spacer(modifier = Modifier.weight(1f))
-        PillButton(text = "导入 QEMU/ROM", onClick = onOpenHostRoms)
+        PillButton(text = "Import QEMU/ROM", onClick = onOpenHostRoms)
     }
 }
 
@@ -585,25 +584,25 @@ private fun HostShortcuts(
     ) {
         ShortcutItem(
             icon = Icons.Filled.Settings,
-            label = "高级设置",
+            label = "Settings",
             modifier = Modifier.weight(1f),
             onClick = onOpenHostSettings
         )
         ShortcutItem(
             icon = Icons.Filled.Storage,
-            label = "文件互传",
+            label = "Transfer",
             modifier = Modifier.weight(1f),
             onClick = onOpenHostTransfer
         )
         ShortcutItem(
             icon = Icons.Filled.Speed,
-            label = "引导控制台",
+            label = "Console",
             modifier = Modifier.weight(1f),
             onClick = onSwitchToConsole
         )
         ShortcutItem(
             icon = Icons.Filled.Refresh,
-            label = "镜像库",
+            label = "ROMs",
             modifier = Modifier.weight(1f),
             onClick = onOpenHostRoms
         )
@@ -643,7 +642,7 @@ private fun ShortcutItem(
 
 // endregion
 
-// region 内嵌虚拟应用窗口
+// region Embedded Virtual App Window
 
 @Composable
 private fun VirtualAppWindow(
@@ -703,7 +702,7 @@ private fun VirtualAppWindow(
             IconButton(onClick = onClose) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "返回虚拟桌面",
+                    contentDescription = "Back to virtual desktop",
                     tint = NovaPalette.TextSecondary
                 )
             }
@@ -752,69 +751,69 @@ private fun SettingsAppContent(profile: VmProfile, onOpenHostSettings: () -> Uni
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
-        SectionTitle(text = "虚拟设备参数")
-        InfoRow(label = "机型", value = spoof.model)
-        InfoRow(label = "预设", value = spoof.presetName)
-        InfoRow(label = "品牌 / 厂商", value = "${spoof.brand} / ${spoof.manufacturer}")
-        InfoRow(label = "设备代号", value = "${spoof.device} · ${spoof.board}")
-        InfoRow(label = "IMEI", value = spoof.imei.ifBlank { "未生成" })
-        InfoRow(label = "Android ID", value = spoof.androidId.ifBlank { "未生成" })
-        InfoRow(label = "IMSI", value = identity.imsi.ifBlank { "未生成" })
-        InfoRow(label = "ICCID", value = identity.iccid.ifBlank { "未生成" })
+        SectionTitle(text = "Virtual Device Profile")
+        InfoRow(label = "Model", value = spoof.model)
+        InfoRow(label = "Preset", value = spoof.presetName)
+        InfoRow(label = "Brand / Mfr", value = "${spoof.brand} / ${spoof.manufacturer}")
+        InfoRow(label = "Codename", value = "${spoof.device} · ${spoof.board}")
+        InfoRow(label = "IMEI", value = spoof.imei.ifBlank { "Not generated" })
+        InfoRow(label = "Android ID", value = spoof.androidId.ifBlank { "Not generated" })
+        InfoRow(label = "IMSI", value = identity.imsi.ifBlank { "Not generated" })
+        InfoRow(label = "ICCID", value = identity.iccid.ifBlank { "Not generated" })
         InfoRow(
-            label = "运营商",
-            value = identity.carrierName.ifBlank { "未配置" } +
-                if (identity.mccMnc.isBlank()) "" else "（${identity.mccMnc}）"
+            label = "Carrier",
+            value = identity.carrierName.ifBlank { "Not configured" } +
+                if (identity.mccMnc.isBlank()) "" else " (${identity.mccMnc})"
         )
-        InfoRow(label = "Wi-Fi MAC", value = spoof.wifiMac.ifBlank { "未生成" })
-        InfoRow(label = "序列号", value = identity.serialNumber.ifBlank { "未生成" })
+        InfoRow(label = "Wi-Fi MAC", value = spoof.wifiMac.ifBlank { "Not generated" })
+        InfoRow(label = "Serial", value = identity.serialNumber.ifBlank { "Not generated" })
 
         Spacer(modifier = Modifier.height(14.dp))
-        SectionTitle(text = "虚拟硬件")
-        InfoRow(label = "CPU", value = "$archLabel · ${hardware.cpuCores} 核")
+        SectionTitle(text = "Virtual Hardware")
+        InfoRow(label = "CPU", value = "$archLabel · ${hardware.cpuCores} cores")
         InfoRow(label = "RAM", value = "${hardware.ramMb} MB")
-        InfoRow(label = "磁盘", value = "${hardware.diskSizeGb} GB")
-        InfoRow(label = "分辨率", value = "${hardware.width} × ${hardware.height}")
+        InfoRow(label = "Disk", value = "${hardware.diskSizeGb} GB")
+        InfoRow(label = "Resolution", value = "${hardware.width} × ${hardware.height}")
         InfoRow(label = "DPI", value = hardware.dpi.toString())
-        InfoRow(label = "目标帧率", value = "${hardware.targetFps} FPS")
-        InfoRow(label = "GPU 模式", value = hardware.gpuMode.name)
+        InfoRow(label = "Target FPS", value = "${hardware.targetFps} FPS")
+        InfoRow(label = "GPU Mode", value = hardware.gpuMode.name)
 
         Spacer(modifier = Modifier.height(14.dp))
-        SectionTitle(text = "环境与传感器")
-        InfoRow(label = "Root", value = if (profile.rootXposed.rootEnabled) "已开启" else "未开启")
-        InfoRow(label = "Xposed", value = if (profile.rootXposed.xposedEnabled) "已开启" else "未开启")
+        SectionTitle(text = "Environment & Sensors")
+        InfoRow(label = "Root", value = if (profile.rootXposed.rootEnabled) "Enabled" else "Disabled")
+        InfoRow(label = "Xposed", value = if (profile.rootXposed.xposedEnabled) "Enabled" else "Disabled")
         InfoRow(
             label = "SELinux",
             value = if (profile.rootXposed.selinuxPermissive) "permissive" else "enforcing"
         )
-        InfoRow(label = "GMS / MicroG", value = if (profile.gms.enabled) "已启用" else "未启用")
+        InfoRow(label = "GMS / MicroG", value = if (profile.gms.enabled) "Enabled" else "Disabled")
         InfoRow(
-            label = "虚拟电池",
+            label = "Battery",
             value = if (profile.sensors.batteryOverrideEnabled) {
                 "${profile.sensors.batteryLevel}% · " +
-                    if (profile.sensors.batteryCharging) "充电中" else "未充电"
+                    if (profile.sensors.batteryCharging) "Charging" else "Not charging"
             } else {
-                "跟随宿主"
+                "Follow host"
             }
         )
         InfoRow(
-            label = "相机 / 麦克风",
-            value = (if (profile.sensors.virtualCameraEnabled) "虚拟相机" else "禁用相机") + " · " +
-                if (profile.sensors.virtualMicEnabled) "虚拟麦克风" else "禁用麦克风"
+            label = "Camera / Mic",
+            value = (if (profile.sensors.virtualCameraEnabled) "Virtual Camera" else "Camera Off") + " · " +
+                if (profile.sensors.virtualMicEnabled) "Virtual Mic" else "Mic Off"
         )
         InfoRow(
-            label = "计步器",
+            label = "Step Counter",
             value = if (profile.sensors.stepCounterEnabled) {
-                "${profile.sensors.dailySteps} 步/天"
+                "${profile.sensors.dailySteps} steps/day"
             } else {
-                "未启用"
+                "Disabled"
             }
         )
-        InfoRow(label = "指纹", value = spoof.buildFingerprint, monospace = true)
+        InfoRow(label = "Fingerprint", value = spoof.buildFingerprint, monospace = true)
 
         Spacer(modifier = Modifier.height(18.dp))
         PrimaryButton(
-            text = "前往宿主高级设置",
+            text = "Open Host Advanced Settings",
             icon = Icons.Filled.Settings,
             onClick = onOpenHostSettings
         )
@@ -827,20 +826,20 @@ private fun FilesAppContent(sharedFiles: List<File>, onOpenHostTransfer: () -> U
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = "共享目录 · 共 ${sharedFiles.size} 个文件",
+                text = "Shared Folder · ${sharedFiles.size} file(s)",
                 style = MaterialTheme.typography.labelMedium,
                 color = NovaPalette.TextSecondary,
                 modifier = Modifier.weight(1f)
             )
-            PillButton(text = "前往文件互传", onClick = onOpenHostTransfer)
+            PillButton(text = "File Transfer", onClick = onOpenHostTransfer)
         }
         Spacer(modifier = Modifier.height(12.dp))
         if (sharedFiles.isEmpty()) {
             EmptyState(
                 icon = Icons.Filled.Folder,
-                title = "共享目录还是空的",
-                description = "可以通过宿主「文件互传」把照片、文档或 APK 推送到 $SHARE_PATH。",
-                actionText = "打开文件互传",
+                title = "Shared folder is empty",
+                description = "Use Host File Transfer to push photos, documents, or APKs to $SHARE_PATH.",
+                actionText = "Open File Transfer",
                 onAction = onOpenHostTransfer
             )
         } else {
@@ -874,7 +873,7 @@ private fun FilesAppContent(sharedFiles: List<File>, onOpenHostTransfer: () -> U
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = if (file.isDirectory) "目录" else humanSize(file.length()),
+                            text = if (file.isDirectory) "Folder" else humanSize(file.length()),
                             style = MaterialTheme.typography.labelSmall,
                             color = NovaPalette.TextMuted
                         )
@@ -889,8 +888,8 @@ private fun FilesAppContent(sharedFiles: List<File>, onOpenHostTransfer: () -> U
 private fun TerminalAppContent(profile: VmProfile, sharedDir: File?) {
     val lines = remember {
         mutableStateListOf(
-            "NovA VM 虚拟终端 · Android 14 (API 34)",
-            "输入 help 查看内置指令，快捷芯片可直接执行。"
+            "NovaVM Virtual Terminal · Android 14 (API 34)",
+            "Type help to list built-in commands, or tap a quick chip below."
         )
     }
     val listState = rememberLazyListState()
@@ -959,7 +958,7 @@ private fun TerminalAppContent(profile: VmProfile, sharedDir: File?) {
             singleLine = true,
             placeholder = {
                 Text(
-                    text = "输入指令，例如 getprop ro.product.model",
+                    text = "Enter command, e.g. getprop ro.product.model",
                     style = MaterialTheme.typography.labelSmall,
                     color = NovaPalette.TextMuted
                 )
@@ -984,7 +983,7 @@ private fun TerminalAppContent(profile: VmProfile, sharedDir: File?) {
                 ) {
                     Icon(
                         imageVector = Icons.Filled.PlayArrow,
-                        contentDescription = "执行",
+                        contentDescription = "Run",
                         tint = NovaPalette.Cyan
                     )
                 }
@@ -1051,15 +1050,15 @@ private fun GpsAppContent(
             Spacer(modifier = Modifier.width(10.dp))
             Column {
                 Text(
-                    text = if (location.enabled) "虚拟定位运行中" else "虚拟定位未开启",
+                    text = if (location.enabled) "Virtual GPS Active" else "Virtual GPS Off",
                     style = MaterialTheme.typography.titleSmall,
                     color = NovaPalette.TextPrimary
                 )
                 Text(
                     text = if (location.enabled) {
-                        "已向客户机注入 NMEA 与 persist.novavm.gps.*"
+                        "Injecting NMEA and persist.novavm.gps.* into guest"
                     } else {
-                        "开启后客户机看到的就是这里的坐标"
+                        "Enable to report these coordinates to the guest"
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = NovaPalette.TextMuted
@@ -1067,26 +1066,26 @@ private fun GpsAppContent(
             }
         }
         Spacer(modifier = Modifier.height(14.dp))
-        SectionTitle(text = "当前位置")
-        InfoRow(label = "城市", value = location.presetName.ifBlank { "未命名坐标点" })
-        InfoRow(label = "纬度", value = formatCoord(location.latitude))
-        InfoRow(label = "经度", value = formatCoord(location.longitude))
-        InfoRow(label = "海拔", value = "${trimFloat(location.altitude, 1)} m")
-        InfoRow(label = "速度", value = "${trimFloat(location.speedMps.toDouble(), 2)} m/s")
-        InfoRow(label = "方位角", value = "${trimFloat(location.bearingDegrees.toDouble(), 1)}°")
-        InfoRow(label = "精度", value = "±${trimFloat(location.accuracyMeters.toDouble(), 1)} m")
-        InfoRow(label = "模式", value = locationModeLabel(location.mode))
-        InfoRow(label = "路线点", value = "${location.routeWaypoints.size} 个")
+        SectionTitle(text = "Current Location")
+        InfoRow(label = "City", value = location.presetName.ifBlank { "Unnamed point" })
+        InfoRow(label = "Latitude", value = formatCoord(location.latitude))
+        InfoRow(label = "Longitude", value = formatCoord(location.longitude))
+        InfoRow(label = "Altitude", value = "${trimFloat(location.altitude, 1)} m")
+        InfoRow(label = "Speed", value = "${trimFloat(location.speedMps.toDouble(), 2)} m/s")
+        InfoRow(label = "Bearing", value = "${trimFloat(location.bearingDegrees.toDouble(), 1)}°")
+        InfoRow(label = "Accuracy", value = "±${trimFloat(location.accuracyMeters.toDouble(), 1)} m")
+        InfoRow(label = "Mode", value = locationModeLabel(location.mode))
+        InfoRow(label = "Waypoints", value = "${location.routeWaypoints.size}")
         Spacer(modifier = Modifier.height(18.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PrimaryButton(
-                text = "打开悬浮摇杆",
+                text = "GPS Joystick",
                 icon = Icons.Filled.PlayArrow,
                 modifier = Modifier.weight(1f),
                 onClick = onToggleGpsJoystick
             )
             SecondaryButton(
-                text = "前往地图选点",
+                text = "Pick on Map",
                 icon = Icons.Filled.Place,
                 modifier = Modifier.weight(1f),
                 onClick = onOpenMapPicker
@@ -1100,7 +1099,7 @@ private fun GpsAppContent(
 private fun AppsAppContent(stagedApks: List<String>, onOpenHostTransfer: () -> Unit) {
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         Text(
-            text = "已暂存 ${stagedApks.size} 个 APK",
+            text = "${stagedApks.size} staged APK(s)",
             style = MaterialTheme.typography.labelMedium,
             color = NovaPalette.TextSecondary
         )
@@ -1108,9 +1107,9 @@ private fun AppsAppContent(stagedApks: List<String>, onOpenHostTransfer: () -> U
         if (stagedApks.isEmpty()) {
             EmptyState(
                 icon = Icons.Filled.Apps,
-                title = "还没有导入任何本机应用",
-                description = "通过宿主「导入本机应用」或「推送 APK」把应用放进沙盒，这里会实时列出。",
-                actionText = "去导入更多本机应用",
+                title = "No host apps imported yet",
+                description = "Use Import Host Apps or Push APK to stage apps into the sandbox; they will appear here.",
+                actionText = "Import Host Apps",
                 onAction = onOpenHostTransfer
             )
         } else {
@@ -1151,14 +1150,14 @@ private fun AppsAppContent(stagedApks: List<String>, onOpenHostTransfer: () -> U
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "已暂存 · 待安装到虚拟系统",
+                                text = "Staged · Pending installation in guest",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = NovaPalette.TextMuted
                             )
                         }
                         Icon(
                             imageVector = Icons.Filled.Check,
-                            contentDescription = "已暂存",
+                            contentDescription = "Staged",
                             tint = NovaPalette.Emerald,
                             modifier = Modifier.size(15.dp)
                         )
@@ -1167,7 +1166,7 @@ private fun AppsAppContent(stagedApks: List<String>, onOpenHostTransfer: () -> U
             }
             Spacer(modifier = Modifier.height(12.dp))
             PrimaryButton(
-                text = "去导入更多本机应用",
+                text = "Import More Host Apps",
                 icon = Icons.Filled.Add,
                 onClick = onOpenHostTransfer
             )
@@ -1193,42 +1192,42 @@ private fun RuntimeGuideContent(onOpenHostRoms: () -> Unit, onSwitchToConsole: (
         ) {
             Column {
                 Text(
-                    text = "当前：免镜像交互式虚拟桌面",
+                    text = "Active: Image-Free Interactive Virtual Desktop",
                     style = MaterialTheme.typography.titleSmall,
                     color = NovaPalette.Emerald
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "这个桌面由 NovA VM 自身绘制，不需要下载任何 ROM 就能演示身份伪装、" +
-                        "虚拟定位、共享目录与终端交互，启动是毫秒级的。",
+                    text = "This desktop is rendered directly by NovaVM, allowing you to test device spoofing, " +
+                        "virtual GPS, shared files, and terminal interaction instantly without downloading any ROM.",
                     style = MaterialTheme.typography.bodySmall,
                     color = NovaPalette.TextSecondary
                 )
             }
         }
         Spacer(modifier = Modifier.height(14.dp))
-        SectionTitle(text = "想要完整系统？")
+        SectionTitle(text = "Want a Full Guest OS?")
         Text(
-            text = "如果需要运行完整的 Linux / Android-x86 内核系统（真正的 QEMU 客户机，" +
-                "可以安装 APK、跑原生二进制、开 ADB 调试），请前往镜像库导入 QEMU 可执行文件与 ROM 镜像，" +
-                "启动后从「引导控制台」切到实时画面。",
+            text = "To run a full Linux / Android-x86 kernel guest (a real QEMU VM capable of installing APKs, " +
+                "running native binaries, and ADB debugging), open the ROM Library to import QEMU binaries and a ROM image, " +
+                "then switch to the live display from Boot Console after starting.",
             style = MaterialTheme.typography.bodySmall,
             color = NovaPalette.TextSecondary
         )
         Spacer(modifier = Modifier.height(12.dp))
-        GuideBullet("1. 在「镜像库」下载对应的 QEMU 二进制与 ROM（aarch64 / x86_64 自动匹配）。")
-        GuideBullet("2. 回到虚拟机详情页点击「启动」，等待内核与 Android 引导完成。")
-        GuideBullet("3. 引导日志可在「引导控制台」实时查看；失败时按提示补齐镜像。")
-        GuideBullet("4. 启动成功后，虚拟桌面的身份伪装 / 定位 / Root 配置会自动注入客户机。")
+        GuideBullet("1. Download the matching QEMU binary and ROM in the ROM Library (aarch64 / x86_64 auto-matched).")
+        GuideBullet("2. Return to the VM details page and tap Start, then wait for kernel and Android boot.")
+        GuideBullet("3. Monitor boot logs in real time in Boot Console; follow prompts if any image is missing.")
+        GuideBullet("4. Once booted, device spoofing, virtual GPS, and Root settings are automatically injected into the guest.")
         Spacer(modifier = Modifier.height(18.dp))
         PrimaryButton(
-            text = "前往镜像库导入 QEMU 与 ROM",
+            text = "Open ROM Library (QEMU & ROMs)",
             icon = Icons.Filled.Storage,
             onClick = onOpenHostRoms
         )
         Spacer(modifier = Modifier.height(10.dp))
         SecondaryButton(
-            text = "查看引导控制台日志",
+            text = "View Boot Console Logs",
             icon = Icons.Filled.Terminal,
             onClick = onSwitchToConsole
         )
@@ -1260,7 +1259,7 @@ private fun GuideBullet(text: String) {
 
 // endregion
 
-// region 多任务最近应用
+// region Recent Apps Overlay
 
 @Composable
 private fun RecentsOverlay(
@@ -1281,7 +1280,7 @@ private fun RecentsOverlay(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "最近任务",
+                    text = "Recent Apps",
                     style = MaterialTheme.typography.titleMedium,
                     color = NovaPalette.TextPrimary,
                     modifier = Modifier.weight(1f)
@@ -1296,13 +1295,13 @@ private fun RecentsOverlay(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Delete,
-                        contentDescription = "清空最近任务",
+                        contentDescription = "Clear recent apps",
                         tint = NovaPalette.Coral,
                         modifier = Modifier.size(14.dp)
                     )
                     Spacer(modifier = Modifier.width(5.dp))
                     Text(
-                        text = "清空",
+                        text = "Clear",
                         style = MaterialTheme.typography.labelSmall,
                         color = NovaPalette.Coral
                     )
@@ -1315,7 +1314,7 @@ private fun RecentsOverlay(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "暂无最近使用的应用",
+                        text = "No recent apps",
                         style = MaterialTheme.typography.bodyMedium,
                         color = NovaPalette.TextMuted
                     )
@@ -1366,7 +1365,7 @@ private fun RecentsOverlay(
                                 )
                             }
                             Text(
-                                text = "切换",
+                                text = "Switch",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = NovaPalette.Cyan
                             )
@@ -1390,7 +1389,7 @@ private fun RecentsOverlay(
 
 // endregion
 
-// region 通用小组件
+// region Common Components
 
 @Composable
 private fun SectionTitle(text: String) {
@@ -1565,7 +1564,7 @@ private fun SecondaryButton(
 
 // endregion
 
-// region 工具函数
+// region Utility Functions
 
 @Composable
 private fun rememberClockText(): String {
@@ -1589,9 +1588,9 @@ private fun trimFloat(value: Double, digits: Int): String =
     String.format(Locale.US, "%.${digits}f", value)
 
 private fun locationModeLabel(mode: VirtualLocationMode): String = when (mode) {
-    VirtualLocationMode.STATIC -> "静止（STATIC）"
-    VirtualLocationMode.ROUTE_WALK -> "路线巡游（ROUTE_WALK）"
-    VirtualLocationMode.JOYSTICK -> "摇杆操控（JOYSTICK）"
+    VirtualLocationMode.STATIC -> "Static (STATIC)"
+    VirtualLocationMode.ROUTE_WALK -> "Route Walk (ROUTE_WALK)"
+    VirtualLocationMode.JOYSTICK -> "Joystick (JOYSTICK)"
 }
 
 private fun apkName(apk: String): String =

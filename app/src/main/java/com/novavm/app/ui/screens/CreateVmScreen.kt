@@ -81,7 +81,7 @@ fun CreateVmScreen(
     var architecture by remember { mutableStateOf(VmArchitecture.ARM64) }
     var backend by remember { mutableStateOf(VmBackendType.AUTO) }
     var romPath by remember { mutableStateOf("") }
-    var romLabel by remember { mutableStateOf("创建空磁盘") }
+    var romLabel by remember { mutableStateOf("Create Empty Disk") }
     var romMenu by remember { mutableStateOf(false) }
 
     var cpuCores by remember { mutableStateOf(4) }
@@ -122,19 +122,19 @@ fun CreateVmScreen(
                 IconButton(onClick = onBack) {
                     Icon(
                         Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "返回",
+                        contentDescription = "Back",
                         tint = NovaPalette.TextPrimary
                     )
                 }
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = "创建虚拟机",
+                        text = "Create VM",
                         color = NovaPalette.TextPrimary,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "// ${state.capabilities.primaryAbi} · ${state.capabilities.cpuCores} 核宿主",
+                        text = "// ${state.capabilities.primaryAbi} · ${state.capabilities.cpuCores}-core host",
                         color = NovaPalette.TextMuted,
                         fontSize = 10.sp,
                         fontFamily = FontFamily.Monospace
@@ -144,16 +144,16 @@ fun CreateVmScreen(
         }
 
         item {
-            FormCard(title = "基本信息") {
+            FormCard(title = "Basic Info") {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("虚拟机名称") },
+                    label = { Text("VM Name") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(12.dp))
-                FieldLabel("架构")
+                FieldLabel("Architecture")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     VmArchitecture.entries.forEach { arch ->
                         FilterChip(
@@ -165,7 +165,7 @@ fun CreateVmScreen(
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                FieldLabel("后端")
+                FieldLabel("Backend")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     VmBackendType.entries.forEach { type ->
                         FilterChip(
@@ -177,7 +177,7 @@ fun CreateVmScreen(
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                FieldLabel("系统镜像")
+                FieldLabel("System Image")
                 Box {
                     OutlinedButton(
                         onClick = { romMenu = true },
@@ -198,11 +198,11 @@ fun CreateVmScreen(
                         modifier = Modifier.background(NovaPalette.SurfaceElevated)
                     ) {
                         DropdownMenuItem(
-                            text = { Text("创建空磁盘", color = NovaPalette.Cyan) },
+                            text = { Text("Create Empty Disk", color = NovaPalette.Cyan) },
                             onClick = {
                                 romMenu = false
                                 romPath = ""
-                                romLabel = "创建空磁盘"
+                                romLabel = "Create Empty Disk"
                             }
                         )
                         state.importedRoms.forEach { rom ->
@@ -227,17 +227,17 @@ fun CreateVmScreen(
         }
 
         item {
-            FormCard(title = "硬件配置") {
+            FormCard(title = "Hardware") {
                 SliderField(
-                    label = "CPU 核心",
-                    valueText = "$cpuCores 核",
+                    label = "CPU Cores",
+                    valueText = "$cpuCores cores",
                     value = cpuCores.toFloat(),
                     range = 1f..8f,
                     steps = 6,
                     onChange = { cpuCores = it.roundToInt().coerceIn(1, 8) }
                 )
                 SliderField(
-                    label = "内存",
+                    label = "Memory",
                     valueText = "$ramMb MB",
                     value = ramMb.toFloat(),
                     range = 1024f..8192f,
@@ -245,7 +245,7 @@ fun CreateVmScreen(
                     onChange = { ramMb = (it / 256f).roundToInt() * 256 }
                 )
                 SliderField(
-                    label = "磁盘容量",
+                    label = "Disk Size",
                     valueText = "$diskGb GB",
                     value = diskGb.toFloat(),
                     range = 4f..64f,
@@ -262,7 +262,7 @@ fun CreateVmScreen(
                 )
 
                 Spacer(Modifier.height(6.dp))
-                FieldLabel("分辨率")
+                FieldLabel("Resolution")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     resolutions.forEach { preset ->
                         FilterChip(
@@ -274,7 +274,7 @@ fun CreateVmScreen(
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                FieldLabel("刷新率")
+                FieldLabel("Refresh Rate")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(30, 60, 90, 120).forEach { rate ->
                         FilterChip(
@@ -286,7 +286,7 @@ fun CreateVmScreen(
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                FieldLabel("GPU 模式")
+                FieldLabel("GPU Mode")
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     GpuMode.entries.forEach { mode ->
                         FilterChip(
@@ -301,13 +301,13 @@ fun CreateVmScreen(
         }
 
         item {
-            FormCard(title = "设备伪装") {
+            FormCard(title = "Device Spoofing") {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "当前指纹：${spoof.presetName}",
+                        text = "Profile: ${spoof.presetName}",
                         color = NovaPalette.TextSecondary,
                         fontSize = 12.sp,
                         modifier = Modifier.weight(1f)
@@ -325,7 +325,7 @@ fun CreateVmScreen(
                             tint = NovaPalette.Amber
                         )
                         Spacer(Modifier.width(5.dp))
-                        Text("随机设备指纹", fontSize = 11.sp, color = NovaPalette.Amber)
+                        Text("Randomize", fontSize = 11.sp, color = NovaPalette.Amber)
                     }
                 }
                 Spacer(Modifier.height(10.dp))
@@ -355,10 +355,10 @@ fun CreateVmScreen(
         }
 
         item {
-            FormCard(title = "虚拟定位 (Mock GPS)") {
-                ToggleRow("启用虚拟定位", gpsEnabled) { gpsEnabled = it }
+            FormCard(title = "Virtual Location (Mock GPS)") {
+                ToggleRow("Enable Virtual Location", gpsEnabled) { gpsEnabled = it }
                 Spacer(Modifier.height(8.dp))
-                FieldLabel("预设城市")
+                FieldLabel("Preset Cities")
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -376,7 +376,7 @@ fun CreateVmScreen(
                 Text(
                     text = String.format(
                         java.util.Locale.US,
-                        "%.4f, %.4f  ·  NMEA + apply_location.sh 随 VM 生成",
+                        "%.4f, %.4f  ·  NMEA + apply_location.sh generated with VM",
                         gpsPreset.latitude,
                         gpsPreset.longitude
                     ),
@@ -388,11 +388,11 @@ fun CreateVmScreen(
         }
 
         item {
-            FormCard(title = "Root 与 Xposed") {
-                ToggleRow("Root 权限 (Magisk / su)", rootEnabled) { rootEnabled = it }
-                ToggleRow("Xposed / LSPosed 框架", xposedEnabled) { xposedEnabled = it }
-                ToggleRow("SELinux 宽容模式 (Permissive)", selinuxPermissive) { selinuxPermissive = it }
-                ToggleRow("MagiskHide 隐藏 Root", magiskHide) { magiskHide = it }
+            FormCard(title = "Root & Xposed") {
+                ToggleRow("Root Access (Magisk / su)", rootEnabled) { rootEnabled = it }
+                ToggleRow("Xposed / LSPosed Framework", xposedEnabled) { xposedEnabled = it }
+                ToggleRow("SELinux Permissive Mode", selinuxPermissive) { selinuxPermissive = it }
+                ToggleRow("MagiskHide (Hide Root)", magiskHide) { magiskHide = it }
             }
         }
 
@@ -448,7 +448,7 @@ fun CreateVmScreen(
             ) {
                 Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("创建并保存", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text("Create & Save", fontWeight = FontWeight.Bold, fontSize = 15.sp)
             }
         }
     }

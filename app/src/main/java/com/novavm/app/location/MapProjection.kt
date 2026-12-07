@@ -12,14 +12,14 @@ import kotlin.math.tan
 
 /** Slippy-tile providers supported by [com.novavm.app.ui.components.InteractiveGeoMap]. */
 enum class MapTileSource(val label: String) {
-    /** AutoNavi (高德) raster tiles, Chinese labels. */
-    AMAP("高德地图"),
+    /** AutoNavi raster tiles with Chinese labels. */
+    AMAP("AutoNavi Map"),
 
     /** OpenStreetMap standard raster tiles. */
     OSM("OSM"),
 
     /** No network access at all: a dark tactical lat/lon grid is rendered. */
-    OFFLINE_GRID("离线网格");
+    OFFLINE_GRID("Offline Grid");
 
     /** `null` for [OFFLINE_GRID]: that source never performs a network fetch. */
     fun tileUrl(x: Int, y: Int, z: Int): String? = when (this) {

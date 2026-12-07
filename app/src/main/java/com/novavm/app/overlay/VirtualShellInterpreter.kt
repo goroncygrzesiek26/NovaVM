@@ -9,22 +9,22 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * NovA VM 虚拟桌面的内置 Android Shell 解释器。
+ * Built-in Android shell interpreter for the NovaVM virtual desktop.
  *
- * 设计约束：
- * 1. 纯 Kotlin / JVM 实现，**不依赖任何 Android 框架类**，因此可以直接在
- *    `src/test` 的 JUnit 用例里执行（见 `VirtualShellInterpreterTest`）。
- * 2. 所有输出都从 [VmProfile] 派生：机型、指纹、RAM、电量、虚拟定位等，
- *    保证「虚拟桌面终端里看到的世界」与宿主机上配置的虚拟机完全一致。
- * 3. 只有 `ls` 会触碰真实文件系统，且仅限调用方显式传入的 [File] 共享目录
- *    （对应客户机里的 `/mnt/novavm_share` 挂载点）。
+ * Design constraints:
+ * 1. Pure Kotlin / JVM with **no Android framework dependencies**, so it can run directly in
+ *    `src/test` JUnit tests (see `VirtualShellInterpreterTest`).
+ * 2. All output is derived from [VmProfile]: device model, fingerprint, RAM, battery, virtual
+ *    GPS, etc., keeping the virtual terminal consistent with the VM configuration on the host.
+ * 3. Only `ls` touches the real filesystem, strictly limited to the caller-supplied [File]
+ *    shared directory (mapped to `/mnt/novavm_share` inside the guest).
  */
 object VirtualShellInterpreter {
 
-    /** 终端收到该哨兵值时应清空回显缓冲，而不是把字符串打印出来。 */
+    /** Sentinel value signaling the terminal to clear its buffer instead of printing it. */
     const val CLEAR_SENTINEL: String = "__CLEAR__"
 
-    /** 客户机内部看到的共享目录挂载点。 */
+    /** Mount path of the shared folder inside the guest. */
     const val SHARE_MOUNT_PATH: String = "/mnt/novavm_share"
 
     private const val KERNEL_RELEASE_ARM64 = "5.15.104-android14-11-g4c1d8a2f9b07"
@@ -43,12 +43,12 @@ object VirtualShellInterpreter {
     private val WHITESPACE = Regex("\\s+")
 
     /**
-     * 执行一条客户机指令并返回终端的字符输出。
+     * Executes a single guest command and returns the terminal text output.
      *
-     * @param command 用户输入的整行指令，允许前后空白。
-     * @param profile 当前虚拟机的配置，所有身份/硬件信息都从这里读取。
-     * @param sharedDir 宿主机上真实的共享目录；为 null 表示未挂载。
-     * @return 终端应展示的文本；[CLEAR_SENTINEL] 表示清屏；空指令返回空串。
+     * @param command Full command line entered by the user; leading/trailing whitespace allowed.
+     * @param profile Active VM profile supplying identity and hardware metadata.
+     * @param sharedDir Real host shared folder; null if not mounted.
+     * @return Text to display; [CLEAR_SENTINEL] to clear screen; empty string for blank input.
      */
     fun execute(command: String, profile: VmProfile, sharedDir: File? = null): String {
         val raw = command.trim()
@@ -79,25 +79,25 @@ object VirtualShellInterpreter {
             "echo" -> args.joinToString(" ")
             "wm" -> windowSize(args, profile)
             "su" -> suResult(profile)
-            "exit", "logout" -> "会话已结束，点击左上角返回键回到虚拟桌面。"
+            "exit", "logout" -> "Session ended. Tap the back button in the top-left corner to return to the virtual desktop."
             else -> notFound(name)
         }
     }
 
-    // region 内置指令实现
+    // region Built-in Command Implementations
 
     private fun helpText(): String = buildString {
-        appendLine("NovA VM 虚拟 Android Shell（内置指令）")
-        appendLine("  help          显示这份帮助")
-        appendLine("  uname [-a]    打印内核信息（架构取自虚拟机配置）")
-        appendLine("  id / whoami   打印当前用户身份")
-        appendLine("  getprop [键]  打印系统属性；不带参数时列出全部属性")
-        appendLine("  ls [-l] [路径] 列出 $SHARE_MOUNT_PATH 共享目录中的文件")
-        appendLine("  gps           打印当前虚拟定位状态")
-        appendLine("  free [-m]     打印虚拟机内存占用（按配置 RAM 换算）")
-        appendLine("  battery       打印虚拟电池状态")
-        appendLine("  clear         清空终端输出")
-        append("提示：该 Shell 运行在 NovA VM 虚拟桌面层，不会改动真实手机的系统。")
+        appendLine("NovaVM Virtual Android Shell (Built-in Commands)")
+        appendLine("  help           Show this help message")
+        appendLine("  uname [-a]     Print kernel info (architecture from VM profile)")
+        appendLine("  id / whoami    Print current user identity")
+        appendLine("  getprop [key]  Print system properties (all if no key given)")
+        appendLine("  ls [-l] [path] List files in $SHARE_MOUNT_PATH shared folder")
+        appendLine("  gps            Print current virtual GPS status")
+        appendLine("  free [-m]      Print VM memory usage (based on configured RAM)")
+        appendLine("  battery        Print virtual battery status")
+        appendLine("  clear          Clear terminal output")
+        append("Note: This shell runs in the NovaVM virtual desktop layer and does not modify your host device.")
     }
 
     private fun uname(args: List<String>, profile: VmProfile): String {
@@ -120,8 +120,8 @@ object VirtualShellInterpreter {
     }
 
     /**
-     * `id` 与 `whoami` 共用同一行身份输出：Root 开启时为 `uid=0(root)`，
-     * 否则为 `uid=2000(shell)`（与 `su` 的可用性保持一致）。
+     * `id` and `whoami` share the same identity output: `uid=0(root)` when Root is enabled,
+     * otherwise `uid=2000(shell)` (matching `su` availability).
      */
     private fun idLine(profile: VmProfile): String =
         if (profile.rootXposed.rootEnabled) ROOT_ID_LINE else SHELL_ID_LINE
@@ -132,7 +132,7 @@ object VirtualShellInterpreter {
         if (key.isNullOrEmpty()) {
             return props.entries.joinToString("\n") { "[${it.key}]: [${it.value}]" }
         }
-        // 真实 getprop 对未知键打印空行，这里保持一致。
+        // Real getprop prints an empty line for unknown keys; keep the same behavior.
         return props[key] ?: ""
     }
 
@@ -198,13 +198,13 @@ object VirtualShellInterpreter {
         }
         if (target == null) {
             return if (requested == null) {
-                "ls: $SHARE_MOUNT_PATH: 共享目录未挂载（请先在宿主机「文件互传」中导入文件）"
+                "ls: $SHARE_MOUNT_PATH: Shared folder not mounted (import files via Host File Transfer first)"
             } else {
-                "ls: $requested: 没有那个文件或目录"
+                "ls: $requested: No such file or directory"
             }
         }
         if (!target.exists()) {
-            return "ls: $SHARE_MOUNT_PATH: 共享目录不可用（$SHARE_MOUNT_PATH）"
+            return "ls: $SHARE_MOUNT_PATH: Shared folder unavailable ($SHARE_MOUNT_PATH)"
         }
         if (target.isFile) {
             return if (longFormat) longLine(target) else target.name
@@ -229,16 +229,16 @@ object VirtualShellInterpreter {
     private fun gpsStatus(profile: VmProfile): String {
         val loc = profile.virtualLocation
         return buildString {
-            appendLine("虚拟定位：${if (loc.enabled) "已开启" else "未开启"}")
-            appendLine("城市：${loc.presetName.ifBlank { "未命名坐标点" }}")
-            appendLine("纬度：${decimal(loc.latitude, 6)}")
-            appendLine("经度：${decimal(loc.longitude, 6)}")
-            appendLine("海拔：${decimal(loc.altitude, 1)} m")
-            appendLine("速度：${decimal(loc.speedMps.toDouble(), 2)} m/s")
-            appendLine("方位角：${decimal(loc.bearingDegrees.toDouble(), 1)}°")
-            appendLine("精度：±${decimal(loc.accuracyMeters.toDouble(), 1)} m")
-            appendLine("模式：${locationModeLabel(loc.mode)}")
-            append("抖动：${if (loc.jitterEnabled) "开启" else "关闭"}")
+            appendLine("Virtual GPS: ${if (loc.enabled) "Enabled" else "Disabled"}")
+            appendLine("City: ${loc.presetName.ifBlank { "Unnamed point" }}")
+            appendLine("Latitude: ${decimal(loc.latitude, 6)}")
+            appendLine("Longitude: ${decimal(loc.longitude, 6)}")
+            appendLine("Altitude: ${decimal(loc.altitude, 1)} m")
+            appendLine("Speed: ${decimal(loc.speedMps.toDouble(), 2)} m/s")
+            appendLine("Bearing: ${decimal(loc.bearingDegrees.toDouble(), 1)}°")
+            appendLine("Accuracy: ±${decimal(loc.accuracyMeters.toDouble(), 1)} m")
+            appendLine("Mode: ${locationModeLabel(loc.mode)}")
+            append("Jitter: ${if (loc.jitterEnabled) "On" else "Off"}")
         }
     }
 
@@ -266,13 +266,13 @@ object VirtualShellInterpreter {
         val charging = override && sensors.batteryCharging
         val voltage = 3.70 + level * 0.005
         return buildString {
-            appendLine("当前电量: $level%")
-            appendLine("充电状态: ${if (charging) "充电中" else "未充电"}")
-            appendLine("电池温度: ${decimal(sensors.batteryTempC.toDouble(), 1)}°C")
-            appendLine("电池电压: ${decimal(voltage, 2)} V")
-            appendLine("电池健康: 良好")
-            appendLine("电池技术: Li-ion")
-            append("覆盖模式: ${if (override) "已启用虚拟电量" else "未启用（回落到默认满电）"}")
+            appendLine("Level: $level%")
+            appendLine("Status: ${if (charging) "Charging" else "Not charging"}")
+            appendLine("Temperature: ${decimal(sensors.batteryTempC.toDouble(), 1)}°C")
+            appendLine("Voltage: ${decimal(voltage, 2)} V")
+            appendLine("Health: Good")
+            appendLine("Technology: Li-ion")
+            append("Override: ${if (override) "Virtual battery enabled" else "Disabled (default full charge)"}")
         }
     }
 
@@ -340,24 +340,24 @@ object VirtualShellInterpreter {
         return when (args.firstOrNull()) {
             "size" -> "Physical size: ${hardware.width}x${hardware.height}"
             "density" -> "Physical density: ${hardware.dpi}"
-            else -> "用法: wm size | wm density"
+            else -> "Usage: wm size | wm density"
         }
     }
 
     private fun suResult(profile: VmProfile): String =
         if (profile.rootXposed.rootEnabled) {
-            val magiskMode = if (profile.rootXposed.magiskHideEnabled) "隐藏" else "普通"
-            "su: 已切换为 root（NovA VM 虚拟 root，Magisk 模式=$magiskMode）"
+            val magiskMode = if (profile.rootXposed.magiskHideEnabled) "Hidden" else "Normal"
+            "su: Switched to root (NovaVM virtual root, Magisk mode=$magiskMode)"
         } else {
-            "su: 权限被拒绝（当前虚拟机未启用 Root，可在「系统设置 → Root」中开启）"
+            "su: Permission denied (Root is disabled for this VM; enable it in Settings -> Root)"
         }
 
     private fun notFound(name: String): String =
-        "sh: $name: 未找到命令（输入 help 查看可用指令）"
+        "sh: $name: command not found (type help to list available commands)"
 
     // endregion
 
-    // region 格式化工具
+    // region Formatting Helpers
 
     private fun machineOf(architecture: VmArchitecture): String = when (architecture) {
         VmArchitecture.ARM64 -> "aarch64"
@@ -370,9 +370,9 @@ object VirtualShellInterpreter {
     }
 
     private fun locationModeLabel(mode: VirtualLocationMode): String = when (mode) {
-        VirtualLocationMode.STATIC -> "静止（STATIC）"
-        VirtualLocationMode.ROUTE_WALK -> "路线巡游（ROUTE_WALK）"
-        VirtualLocationMode.JOYSTICK -> "摇杆操控（JOYSTICK）"
+        VirtualLocationMode.STATIC -> "Static (STATIC)"
+        VirtualLocationMode.ROUTE_WALK -> "Route Walk (ROUTE_WALK)"
+        VirtualLocationMode.JOYSTICK -> "Joystick (JOYSTICK)"
     }
 
     private fun decimal(value: Double, digits: Int): String =

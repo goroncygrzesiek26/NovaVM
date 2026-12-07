@@ -34,11 +34,11 @@ fun vmStatusColor(status: VmStatus): Color = when (status) {
 }
 
 fun vmStatusLabel(status: VmStatus): String = when (status) {
-    VmStatus.RUNNING -> "运行中"
-    VmStatus.STARTING -> "启动中"
-    VmStatus.PAUSED -> "已暂停"
-    VmStatus.ERROR -> "异常"
-    VmStatus.STOPPED -> "已停止"
+    VmStatus.RUNNING -> "Running"
+    VmStatus.STARTING -> "Starting"
+    VmStatus.PAUSED -> "Paused"
+    VmStatus.ERROR -> "Error"
+    VmStatus.STOPPED -> "Stopped"
 }
 
 fun formatBytes(bytes: Long): String {

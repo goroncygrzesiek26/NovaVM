@@ -10,7 +10,7 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <!--
-        Android 11+ package visibility: the 「导入本机应用」 list only needs apps
+        Android 11+ package visibility: the "Import Host Apps" list only needs apps
         that expose a launcher activity. Using a MAIN/LAUNCHER intent query
         instead of QUERY_ALL_PACKAGES keeps the Play `QueryAllPackagesPermission`
         lint check clean.
@@ -23,10 +23,11 @@
     </queries>
 
     <!--
-        usesCleartextTraffic：镜像市场里不少国内镜像（USTC / TUNA / 阿里云）以及
-        SourceForge 的 302 直链仍然落在 `http://` 上。Android 9 (API 28) 起默认禁止
-        明文 HTTP，`https -> http` 的镜像跳转同样会被判为明文请求而失败，所以这里
-        统一放开明文，保证直链与镜像回退都真的下得动。
+        usesCleartextTraffic: Several mirrors in the ROM catalog (USTC / TUNA / Aliyun)
+        as well as SourceForge 302 direct links still resolve to `http://`. Starting with
+        Android 9 (API 28), cleartext HTTP is blocked by default, and `https -> http`
+        mirror redirects are also rejected as cleartext requests. Enabling cleartext here
+        ensures direct links and mirror fallbacks download reliably.
     -->
     <application
         android:name=".NovaVmApp"

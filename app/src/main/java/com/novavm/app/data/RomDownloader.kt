@@ -22,21 +22,22 @@ import java.net.URI
 import java.net.URL
 import java.util.Locale
 
-/** 下载任务状态。 */
+/** Download task status. */
 enum class DownloadStatus(val label: String) {
-    IDLE("空闲"),
-    DOWNLOADING("下载中"),
-    PAUSED("已暂停"),
-    COMPLETED("已完成"),
-    FAILED("下载失败"),
-    CANCELLED("已取消")
+    IDLE("Idle"),
+    DOWNLOADING("Downloading"),
+    PAUSED("Paused"),
+    COMPLETED("Completed"),
+    FAILED("Failed"),
+    CANCELLED("Cancelled")
 }
 
 /**
- * 单个镜像的下载进度快照。
+ * Progress snapshot for a single image download.
  *
- * [totalBytes] 为 `-1` 表示服务器没给出 `Content-Length`（总量未知），
- * 此时 [progressFraction] 返回 0，界面应改用“已下载 xx”文案而不是百分比。
+ * [totalBytes] of `-1` means the server did not provide `Content-Length` (total
+ * size unknown). In that case [progressFraction] returns 0, and the UI should
+ * display the downloaded byte count rather than a percentage.
  */
 data class RomDownloadState(
     val catalogId: String,
@@ -49,7 +50,7 @@ data class RomDownloadState(
     val savedPath: String? = null
 ) {
 
-    /** 0f..1f 的完成度；总量未知且未完成时为 0f。 */
+    /** Completion fraction in 0f..1f; 0f when total size is unknown and not completed. */
     val progressFraction: Float
         get() {
             if (status == DownloadStatus.COMPLETED) return 1f
@@ -59,26 +60,26 @@ data class RomDownloadState(
                 .toFloat()
         }
 
-    /** 形如 `42%` 的百分比文案。 */
+    /** Percentage label such as `42%`. */
     val percentLabel: String
         get() = "${(progressFraction * 100f).toInt()}%"
 
-    /** 形如 `128.0 MB / 1.5 GB` 的体量文案，总量未知时右侧显示“未知”。 */
+    /** Size label such as `128.0 MB / 1.5 GB`, showing "Unknown" on the right if total is unknown. */
     val sizeLabel: String
         get() {
-            val total = if (totalBytes > 0L) RomDownloader.formatBytes(totalBytes) else "未知"
+            val total = if (totalBytes > 0L) RomDownloader.formatBytes(totalBytes) else "Unknown"
             return "${RomDownloader.formatBytes(downloadedBytes)} / $total"
         }
 
-    /** 形如 `3.2 MB/s` 的速度文案。 */
+    /** Speed label such as `3.2 MB/s`. */
     val speedLabel: String
         get() = RomDownloader.formatSpeed(speedBytesPerSec)
 
-    /** 任务仍在进行（下载中或暂停，可继续）。 */
+    /** True while the task is still active (downloading or paused and resumable). */
     val isActive: Boolean
         get() = status == DownloadStatus.DOWNLOADING || status == DownloadStatus.PAUSED
 
-    /** 任务已结束（成功、失败或取消）。 */
+    /** True when the task has reached a terminal state (completed, failed, or cancelled). */
     val isFinished: Boolean
         get() = status == DownloadStatus.COMPLETED ||
             status == DownloadStatus.FAILED ||
@@ -86,35 +87,38 @@ data class RomDownloadState(
 }
 
 /**
- * 通用镜像下载器：断点续传 + 手动重定向 + 进度广播。
+ * General-purpose image downloader with resume support, manual redirect handling,
+ * and throttled progress updates.
  *
- * 行为约定：
- * - 先写 `<目标目录>/downloads/<id>.part`，支持 `Range: bytes=<n>-` 续传；
- * - 服务器不支持 Range（返回 200 而非 206）时，丢弃残片从头开始，绝不拼出一个坏镜像；
- * - 手动跟随 301/302/303/307/308，最多 [MAX_REDIRECTS] 跳，支持跨协议（http→https）、
- *   跨主机跳转，并能解析相对 `Location`；
- * - 拿到 2xx 后校验 `Content-Type`：一旦是 `text/html`（典型情况是源站把目录页当成
- *   文件返回），立即以 [HTML_CONTENT_ERROR] 失败该地址，从而自动回退到备用镜像；
- * - 主地址失败时按顺序回退到 [RomCatalogItem.mirrorUrl] 与
- *   [RomCatalogItem.extraMirrors]（阿里云 → USTC → 官方 → TUNA，空白项自动跳过）；
- * - 进度写入按 [progressIntervalMs] 节流，避免高频刷新拖垮 Compose；
- * - 完成后原子重命名进 `romRepository.imagesDir`，并调用
- *   [RomRepository.registerExistingImage] 自动登记，用户无需再手动导入；
- * - [cancel] 会删掉残片，[pause] 保留残片以便再次 [startDownload] 续传。
+ * Behavior:
+ * - Writes to `<targetDir>/downloads/<id>.part` first and supports `Range: bytes=<n>-` resume.
+ * - If the server ignores Range (returns 200 instead of 206), discards the partial file
+ *   and restarts from byte 0 to avoid corrupt images.
+ * - Manually follows 301/302/303/307/308 up to [MAX_REDIRECTS] hops, supporting
+ *   cross-protocol (http -> https), cross-host, and relative `Location` headers.
+ * - Validates `Content-Type` on 2xx responses: if `text/html` is returned (e.g. a
+ *   directory listing or splash page), immediately fails the URL with [HTML_CONTENT_ERROR]
+ *   so the downloader falls back to the next mirror.
+ * - On primary URL failure, falls back in order to [RomCatalogItem.mirrorUrl] and
+ *   [RomCatalogItem.extraMirrors] (Aliyun -> USTC -> Official -> TUNA, skipping blanks).
+ * - Throttles progress updates by [progressIntervalMs] to avoid overloading Compose.
+ * - Atomically moves completed ROMs into `romRepository.imagesDir` and calls
+ *   [RomRepository.registerExistingImage] so no manual import is needed.
+ * - [cancel] deletes the partial file; [pause] keeps it so [startDownload] can resume.
  *
- * 全程不依赖 Android API，可直接在 JVM 单元测试里断言。
+ * Free of Android APIs so it can be verified directly in JVM unit tests.
  */
 class RomDownloader(
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
     private val clock: () -> Long = System::currentTimeMillis,
     private val progressIntervalMs: Long = 250L,
-    /** 运行时包（QEMU 二进制、UEFI 固件等）的落盘根目录。 */
+    /** Root directory for runtime packages (QEMU binaries, UEFI firmware, etc.). */
     val runtimeDir: File = defaultRuntimeDir()
 ) {
 
     private val _downloads = MutableStateFlow<Map<String, RomDownloadState>>(emptyMap())
 
-    /** 以 catalogId（或运行时包 id）为键的全部下载任务状态。 */
+    /** All download task states keyed by catalogId (or runtime package id). */
     val downloads: StateFlow<Map<String, RomDownloadState>> = _downloads.asStateFlow()
 
     private val lock = Any()
@@ -122,7 +126,7 @@ class RomDownloader(
     private val tokens = HashMap<String, Long>()
     private var tokenSeed = 0L
 
-    /** 运行时包下载目录：`<runtimeDir>/downloads`。 */
+    /** Download directory for runtime packages: `<runtimeDir>/downloads`. */
     val runtimeDownloadsDir: File
         get() = File(runtimeDir, DOWNLOAD_DIR_NAME)
 
@@ -130,22 +134,23 @@ class RomDownloader(
         const val DOWNLOAD_DIR_NAME = "downloads"
         const val PART_SUFFIX = ".part"
 
-        /** 最多跟随几跳重定向。 */
+        /** Maximum number of redirect hops to follow. */
         const val MAX_REDIRECTS = 6
 
-        /** 服务器把文件页当下载页返回时的统一错误文案。 */
-        const val HTML_CONTENT_ERROR = "链接返回了 HTML 页面而非二进制镜像"
+        /** Standard error message when a server returns an HTML page instead of a binary file. */
+        const val HTML_CONTENT_ERROR = "URL returned an HTML page instead of a binary image"
 
         private const val BUFFER_SIZE = 64 * 1024
         private const val CONNECT_TIMEOUT_MS = 20_000
         private const val READ_TIMEOUT_MS = 30_000
 
         /**
-         * 伪装成 curl 的 UA。
+         * User-Agent masquerading as curl.
          *
-         * SourceForge 的 `/download` 入口对浏览器 UA 返回「正在准备下载…」的 HTML 倒计时
-         * 页面，只有命令行 UA 才会立刻回 302 直链；USTC / 阿里云 / 各高校镜像站对陌生的
-         * 自定义 UA 也常见直接 403。用标准 curl UA 两边都能拿到二进制本体。
+         * SourceForge `/download` endpoints return an HTML countdown page to browser UAs
+         * and only emit an immediate 302 direct link for CLI UAs; USTC, Aliyun, and
+         * university mirrors also frequently return 403 for unfamiliar custom UAs.
+         * Using a standard curl UA retrieves the binary payload reliably on both.
          */
         private const val USER_AGENT = "curl/8.7.1"
 
@@ -153,13 +158,13 @@ class RomDownloader(
 
         private val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
 
-        /** 运行时包的默认根目录（Android 上即应用临时/缓存目录）。 */
+        /** Default root directory for runtime packages (temp/cache directory on Android). */
         fun defaultRuntimeDir(): File =
             File(System.getProperty("java.io.tmpdir") ?: ".", "novavm-runtime")
 
-        /** 人类可读的体量文案，例如 `0 B` / `512 B` / `1.5 KB` / `2.0 GB`。 */
+        /** Human-readable byte size, e.g. `0 B`, `512 B`, `1.5 KB`, `2.0 GB`. */
         fun formatBytes(bytes: Long): String {
-            if (bytes < 0L) return "未知"
+            if (bytes < 0L) return "Unknown"
             if (bytes < 1024L) return "$bytes B"
             var value = bytes.toDouble() / 1024.0
             var index = 0
@@ -175,23 +180,23 @@ class RomDownloader(
             return "$text ${UNITS[index]}"
         }
 
-        /** 速度文案，例如 `0 B/s` / `1.0 KB/s` / `3.0 MB/s`。 */
+        /** Human-readable transfer speed, e.g. `0 B/s`, `1.0 KB/s`, `3.0 MB/s`. */
         fun formatSpeed(bytesPerSec: Long): String {
-            if (bytesPerSec < 0L) return "未知"
+            if (bytesPerSec < 0L) return "Unknown"
             if (bytesPerSec == 0L) return "0 B/s"
             return formatBytes(bytesPerSec) + "/s"
         }
 
         /**
-         * 该状态码是否属于需要手动跟随的重定向。
+         * Returns true if [code] is a redirect status that should be followed manually.
          *
-         * 303 在语义上要求改成 GET，本项目下载本身只用 GET，因此与其余码等价处理。
+         * 303 requires switching to GET; since downloads only use GET, it is handled identically.
          */
         fun isRedirectStatus(code: Int): Boolean = code in REDIRECT_CODES
 
         /**
-         * `Content-Type` 是否是 HTML 页面（下载地址填成目录页、被登录/跳转页拦截时命中）。
-         * 大小写不敏感，忽略 `; charset=...` 之类的参数。
+         * Returns true if `Content-Type` indicates an HTML page (e.g. a directory listing
+         * or login/interstitial page). Case-insensitive and ignores parameters like `; charset=...`.
          */
         fun isHtmlContentType(contentType: String?): Boolean {
             val value = contentType?.trim()?.lowercase(Locale.ROOT).orEmpty()
@@ -200,10 +205,10 @@ class RomDownloader(
         }
 
         /**
-         * 把 `Location` 头解析成绝对地址：
-         * - `http(s)://...` 直接采用（跨协议 / 跨主机）；
-         * - `//host/path` 继承 [baseUrl] 的协议；
-         * - 其余按相对路径解析。
+         * Resolves a `Location` header to an absolute URL:
+         * - `http(s)://...` is used as-is (cross-protocol / cross-host);
+         * - `//host/path` inherits the scheme of [baseUrl];
+         * - anything else is resolved relative to [baseUrl].
          */
         fun resolveRedirect(baseUrl: String, location: String): String {
             val target = location.trim()
@@ -218,18 +223,19 @@ class RomDownloader(
         }
     }
 
-    // ---------------------------------------------------------------- 查询
+    // ---------------------------------------------------------------- Queries
 
-    /** 取某个镜像的下载状态。 */
+    /** Returns the download state for a given catalog/item id. */
     fun stateOf(catalogId: String): RomDownloadState? = _downloads.value[catalogId]
 
-    // ---------------------------------------------------------------- 控制
+    // ---------------------------------------------------------------- Controls
 
     /**
-     * 开始（或继续）下载目录条目 [item]。
+     * Starts (or resumes) downloading catalog item [item].
      *
-     * 已经开始下载的任务会被忽略；已暂停/失败/取消的任务会从残片续传。
-     * 完成后自动登记进传进来的 [romRepository]。
+     * Already downloading tasks are ignored; paused, failed, or cancelled tasks
+     * resume from any partial file on disk. Automatically registers into [romRepository]
+     * upon completion.
      */
     fun startDownload(item: RomCatalogItem, romRepository: RomRepository) {
         if (stateOf(item.id)?.status == DownloadStatus.DOWNLOADING) return
@@ -255,7 +261,7 @@ class RomDownloader(
                             architecture = item.architecture
                         )
                     }.onFailure { error ->
-                        warning = "镜像已下载，但登记到镜像库失败：" +
+                        warning = "Image downloaded, but failed to register in ROM library: " +
                             (error.message ?: error.javaClass.simpleName)
                     }
                     CommitOutcome(file = target, warning = warning)
@@ -266,10 +272,11 @@ class RomDownloader(
     }
 
     /**
-     * 下载运行时包（QEMU 可执行文件、UEFI 固件等）到 [runtimeDownloadsDir]。
+     * Downloads a runtime package (QEMU executable, UEFI firmware, etc.) into [runtimeDownloadsDir].
      *
-     * 与目录镜像共用同一份 [downloads] 状态流、`.part` 续传、重定向跟随与 HTML 拦截，
-     * 因此界面可以复用同一套进度组件。[onCompletedFile] 在文件落盘后回调。
+     * Shares the same [downloads] state flow, `.part` resume, redirect following, and HTML
+     * detection as catalog ROMs, so the UI can reuse the same progress components.
+     * [onCompletedFile] is invoked once the file is saved.
      */
     fun startRuntimeDownload(
         itemId: String,
@@ -289,16 +296,17 @@ class RomDownloader(
     }
 
     /**
-     * 下载一条运行时目录项（[RuntimePackageItem]）。
+     * Downloads a runtime catalog item ([RuntimePackageItem]).
      *
-     * 与目录镜像共用同一份 [downloads] 状态流与同一条传输管线：`.part` 续传、
-     * 手动跟随 301/302/303/307/308（最多 [MAX_REDIRECTS] 跳）、HTML 页面拦截，
-     * 并且主链接命中 [HTML_CONTENT_ERROR] 时自动回退到 [RuntimePackageItem.mirrorUrl]。
-     * 落盘位置 `<runtimeDir>/downloads/<targetFileName>`，[onCompletedFile] 在文件就位后回调。
+     * Shares the same [downloads] state flow and transfer pipeline as catalog ROMs:
+     * `.part` resume, manual 301/302/303/307/308 redirect following (up to [MAX_REDIRECTS] hops),
+     * HTML page rejection, and automatic fallback to [RuntimePackageItem.mirrorUrl] when the
+     * primary URL fails with [HTML_CONTENT_ERROR].
+     * Saves to `<runtimeDir>/downloads/<targetFileName>` and invokes [onCompletedFile] when ready.
      *
-     * @param item 运行时目录项（QEMU 二进制、UEFI 固件或整包）。
-     * @param runtimeDir 运行时组件的下载根目录，内部再建 `downloads/` 子目录。
-     * @param onCompletedFile 下载完成回调，入参是最终文件。
+     * @param item Runtime catalog item (QEMU binary, UEFI firmware, or bundle).
+     * @param runtimeDir Root download directory for runtime components (creates `downloads/` inside).
+     * @param onCompletedFile Completion callback receiving the final downloaded file.
      */
     fun startRuntimeDownload(
         item: RuntimePackageItem,
@@ -315,7 +323,7 @@ class RomDownloader(
         )
     }
 
-    /** [startRuntimeDownload] 的公共实现：把 [targetDir] 换成实际落盘目录。 */
+    /** Shared implementation for [startRuntimeDownload] writing into [targetDir]. */
     private fun startRuntimeTransfer(
         itemId: String,
         fileName: String,
@@ -344,18 +352,18 @@ class RomDownloader(
                     ensureDir(dir)
                     val target = uniqueTarget(dir, targetName)
                     moveInto(part, target)
-                    // 关键：这里绝不能用 runCatching 把异常吞掉。安装阶段的
-                    // RuntimeSetupManager.importBinary / importRuntimeArchive 一旦失败，
-                    // 必须让异常冒泡到 runTransfer 的兜底分支，状态才会真的变成
-                    // DownloadStatus.FAILED 并带上真实原因；否则界面显示「已完成」，
-                    // 用户拿到的却是一个起不来的运行时。
+                    // Crucial: never swallow exceptions with runCatching here. If
+                    // RuntimeSetupManager.importBinary / importRuntimeArchive fails during
+                    // installation, the exception must propagate to runTransfer's catch block
+                    // so the state transitions to DownloadStatus.FAILED with the real reason
+                    // instead of falsely showing "Completed" for an unusable runtime.
                     try {
                         onCompletedFile(target)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (error: Exception) {
                         throw IOException(
-                            "文件已下载，但安装失败：" +
+                            "File downloaded, but installation failed: " +
                                 (error.message ?: error.javaClass.simpleName),
                             error
                         )
@@ -367,7 +375,7 @@ class RomDownloader(
         synchronized(lock) { jobs[itemId] = job }
     }
 
-    /** 暂停下载：保留残片，下次 [startDownload] 续传。 */
+    /** Pauses the download while keeping the partial file so [startDownload] can resume. */
     fun pause(catalogId: String) {
         val current = stateOf(catalogId) ?: return
         if (current.status != DownloadStatus.DOWNLOADING) return
@@ -375,7 +383,7 @@ class RomDownloader(
         cancelJob(catalogId)
     }
 
-    /** 取消下载并丢弃残片。 */
+    /** Cancels the download and discards the partial file. */
     fun cancel(catalogId: String) {
         val current = stateOf(catalogId) ?: return
         if (current.isFinished) return
@@ -383,24 +391,24 @@ class RomDownloader(
         cancelJob(catalogId)
     }
 
-    /** 取消全部进行中的任务。 */
+    /** Cancels all in-progress download tasks. */
     fun cancelAll() {
         val ids = synchronized(lock) { jobs.keys.toList() }
         ids.forEach(::cancel)
     }
 
-    /** 从状态表中移除一条记录（不影响已落盘的镜像文件）。 */
+    /** Removes a record from the state map without deleting any saved image file. */
     fun forget(catalogId: String) {
         _downloads.update { it - catalogId }
     }
 
-    // ---------------------------------------------------------------- 内部
+    // ---------------------------------------------------------------- Internals
 
     private fun publish(state: RomDownloadState) {
         _downloads.update { it + (state.catalogId to state) }
     }
 
-    /** 只有当前 token 还匹配时才写入，避免旧任务覆盖新任务的状态。 */
+    /** Publishes only if [token] still matches the active task, preventing stale overwrites. */
     private fun publishIfCurrent(catalogId: String, token: Long, state: RomDownloadState) {
         if (!isCurrent(catalogId, token)) return
         publish(state)
@@ -413,7 +421,7 @@ class RomDownloader(
         synchronized(lock) { jobs.remove(catalogId) }?.cancel()
     }
 
-    /** 重置任务槽并广播初始状态，返回本次任务的 token。 */
+    /** Resets the task slot, publishes the initial state, and returns the task token. */
     private fun beginTask(catalogId: String, fileName: String, partFile: File): Long {
         val alreadyOnDisk = if (partFile.isFile) partFile.length() else 0L
         val knownTotal = stateOf(catalogId)?.totalBytes?.takeIf { it > 0L } ?: -1L
@@ -438,7 +446,7 @@ class RomDownloader(
         return token
     }
 
-    /** 主地址 + 备用镜像 + 额外镜像（去重、去空白项，保持目录里声明的顺序）。 */
+    /** Primary URL + mirror + extra mirrors (deduplicated, non-blank, preserving order). */
     private fun candidateUrls(
         primary: String,
         mirror: String,
@@ -448,23 +456,23 @@ class RomDownloader(
         .filter { it.isNotEmpty() }
         .distinct()
 
-    /** 一次尝试结束后的提交结果。 */
+    /** Result of committing a completed download. */
     private data class CommitOutcome(val file: File, val warning: String?)
 
-    /** 单次下载尝试的可变计数，失败时用于回报残片进度。 */
+    /** Mutable counters for a single transfer attempt, used to report progress on failure. */
     private class TransferCounters {
         var downloaded = 0L
         var totalBytes = -1L
 
-        /** 本次尝试实际写入磁盘的字节数，用于判断残片是否可信。 */
+        /** Bytes actually written to disk in this attempt, used to judge whether the partial file is trustworthy. */
         var written = 0L
     }
 
     /**
-     * 依次尝试 [candidates]，首个成功的地址完成后交给 [commit] 落盘。
+     * Tries each URL in [candidates] in order and hands the first successful download to [commit].
      *
-     * 每个地址失败（HTTP 错误、HTML 页面、连接中断）都会留下计数里的进度，然后回退
-     * 到下一个地址；全部失败时才把最后一条错误上报给用户。
+     * If a candidate fails (HTTP error, HTML page, dropped connection), the downloader falls back
+     * to the next URL; the last error is reported only if every candidate fails.
      */
     private suspend fun runTransfer(
         catalogId: String,
@@ -491,8 +499,8 @@ class RomDownloader(
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
-                    // 本次尝试写进了不可信的字节（HTML 页面、半个文件），残片必须丢掉，
-                    // 否则下一个地址续传时会拼出一个坏镜像。
+                    // Discard partial data if this attempt wrote untrusted bytes (HTML page
+                    // or truncated payload) so the next mirror does not stitch a corrupt image.
                     if (counters.written > 0L) {
                         partFile.delete()
                         counters.downloaded = 0L
@@ -502,7 +510,7 @@ class RomDownloader(
             }
             if (!succeeded) {
                 throw lastError
-                    ?: IOException("没有可用的下载地址（共尝试 ${candidates.size} 个）")
+                    ?: IOException("No available download URLs (tried ${candidates.size})")
             }
 
             val outcome = commit(partFile)
@@ -555,19 +563,19 @@ class RomDownloader(
                     speedBytesPerSec = 0L,
                     status = DownloadStatus.FAILED,
                     errorMessage = error.message?.takeIf { it.isNotBlank() }
-                        ?: "下载失败：${error.javaClass.simpleName}",
+                        ?: "Download failed: ${error.javaClass.simpleName}",
                     savedPath = null
                 )
             )
         } finally {
             synchronized(lock) {
-                // 只清理自己的任务槽，避免把后来重启的任务引用抹掉。
+                // Only clear our own job slot so a restarted task's reference is preserved.
                 if (tokens[catalogId] == token) jobs.remove(catalogId)
             }
         }
     }
 
-    /** 从 [url] 把字节写进 [partFile]，带续传、重定向与 HTML 校验。 */
+    /** Streams bytes from [url] into [partFile] with resume, redirects, and HTML validation. */
     private suspend fun transferFrom(
         url: String,
         catalogId: String,
@@ -636,21 +644,21 @@ class RomDownloader(
             if (counters.totalBytes > 0L && counters.downloaded < counters.totalBytes) {
                 throw IOException(
                     formatError(
-                        "连接提前中断：${formatBytes(counters.downloaded)} / " +
+                        "Connection interrupted early: ${formatBytes(counters.downloaded)} / " +
                             formatBytes(counters.totalBytes),
                         url
                     )
                 )
             }
             if (counters.downloaded <= 0L) {
-                throw IOException(formatError("服务器返回空内容，无法作为镜像", url))
+                throw IOException(formatError("Server returned empty content, cannot be used as an image", url))
             }
         } finally {
             connection.disconnect()
         }
     }
 
-    /** 从 URL 里取主机名；解析不出来就退回原始字符串，错误文案总要有个定位锚点。 */
+    /** Extracts the hostname from a URL, falling back to the raw string if unparseable. */
     private fun hostOf(url: String): String =
         try {
             URI(url).host?.takeIf { it.isNotBlank() } ?: url
@@ -659,10 +667,10 @@ class RomDownloader(
         }
 
     /**
-     * 统一的错误文案：`HTTP 状态码 · 主机名 · 中文原因`，缺哪段省哪段。
+     * Unified error format: `HTTP <code> · <host> · <reason>`, omitting any blank parts.
      *
-     * 用户看到的是一句话，能直接判断是「域名不通」「镜像 403」「返回了 HTML 页面」
-     * 还是「传到一半断了」，也方便截图反馈。
+     * Gives the user a concise single line indicating whether the failure is an unreachable
+     * host, HTTP 403, an HTML page response, or an interrupted stream.
      */
     private fun formatError(reason: String, url: String, statusCode: Int? = null): String =
         listOfNotNull(
@@ -672,15 +680,16 @@ class RomDownloader(
         ).joinToString(" · ")
 
     /**
-     * 打开 [url] 并推进到最终的 2xx 响应：手动跟随重定向、校验状态码与 `Content-Type`。
-     * 服务器无视 `Range` 时丢弃残片从头下载，返回「连接 + 实际起始偏移」。
+     * Opens [url] and advances to the final 2xx response, following redirects and checking
+     * status code and `Content-Type`. If the server ignores `Range`, deletes the partial file
+     * and restarts from byte 0. Returns the connection and effective start offset.
      */
     private fun openForDownload(url: String, partFile: File): Pair<HttpURLConnection, Long> {
         var offset = if (partFile.isFile) partFile.length() else 0L
         var connection = openConnectionFollowingRedirects(url, offset)
         var code = connection.responseCode
         if (offset > 0L && code != HttpURLConnection.HTTP_PARTIAL) {
-            // 服务器无视 Range，残片作废，从头再来。
+            // Server ignored Range; discard partial file and restart from scratch.
             connection.disconnect()
             partFile.delete()
             offset = 0L
@@ -689,7 +698,7 @@ class RomDownloader(
         }
         if (code !in 200..299) {
             connection.disconnect()
-            throw IOException(formatError("服务器拒绝了该请求", url, code))
+            throw IOException(formatError("Server rejected the request", url, code))
         }
         if (isHtmlContentType(connection.contentType)) {
             connection.disconnect()
@@ -699,10 +708,10 @@ class RomDownloader(
     }
 
     /**
-     * 打开连接并手动跟随最多 [MAX_REDIRECTS] 跳重定向。
+     * Opens a connection and manually follows up to [MAX_REDIRECTS] redirects.
      *
-     * 手动处理（`instanceFollowRedirects = false`）才能覆盖跨协议（http→https）与
-     * 跨主机跳转，同时保留 `Range` 头。
+     * Manual handling (`instanceFollowRedirects = false`) supports cross-protocol
+     * (http -> https) and cross-host redirects while preserving the `Range` header.
      */
     private fun openConnectionFollowingRedirects(
         urlString: String,
@@ -728,10 +737,10 @@ class RomDownloader(
             }
             connection.disconnect()
             if (location.isNullOrBlank()) {
-                throw IOException(formatError("服务器没有给出跳转地址（Location）", current, code))
+                throw IOException(formatError("Server did not return a redirect target (Location)", current, code))
             }
             if (hops >= MAX_REDIRECTS) {
-                throw IOException(formatError("重定向超过 $MAX_REDIRECTS 次，已放弃该地址", current))
+                throw IOException(formatError("Exceeded $MAX_REDIRECTS redirects; aborting URL", current))
             }
             current = resolveRedirect(current, location)
             hops++
@@ -742,12 +751,12 @@ class RomDownloader(
         val connection = URL(urlString).openConnection() as HttpURLConnection
         connection.connectTimeout = CONNECT_TIMEOUT_MS
         connection.readTimeout = READ_TIMEOUT_MS
-        // 重定向统一由 openConnectionFollowingRedirects 手动处理。
+        // Redirects are handled manually in openConnectionFollowingRedirects.
         connection.instanceFollowRedirects = false
         connection.requestMethod = "GET"
-        // 伪装成 curl + 接受任意内容类型：SourceForge 会直接回 302 直链（而不是倒计时
-        // HTML 页），国内镜像也不会因为 UA 陌生或缺少 Accept 直接 403。每个请求（包括
-        // 每一跳重定向后的新连接）都从这里发出，所以请求头只需在这里统一设置一次。
+        // Masquerade as curl and accept any content type so SourceForge returns a 302
+        // direct link (instead of an HTML countdown page) and mirrors do not reject an
+        // unfamiliar UA with 403. Every request (including redirect hops) passes through here.
         connection.setRequestProperty("User-Agent", USER_AGENT)
         connection.setRequestProperty("Accept", "*/*")
         if (resumeFrom > 0L) {
@@ -756,20 +765,20 @@ class RomDownloader(
         return connection
     }
 
-    /** 下载目录：`<romRepository.rootDir>/downloads`。 */
+    /** Download directory: `<romRepository.rootDir>/downloads`. */
     private fun downloadsDir(romRepository: RomRepository): File =
         File(romRepository.rootDir, DOWNLOAD_DIR_NAME)
 
     /**
-     * 落到 `roms/images/` 下的最终文件名：优先用条目声明的 [RomCatalogItem.fileName]，
-     * 其次取 URL 末段，最后兜底 `名称-版本.img`，再清洗成安全字符。
+     * Final filename under `roms/images/`: prefers [RomCatalogItem.fileName], falls back
+     * to the last URL path segment, then `<name>-<version>.img`, sanitized for safety.
      */
     private fun resolveFileName(item: RomCatalogItem): String {
         val fromUrl = item.downloadUrl
             .substringAfterLast('/')
             .substringBefore('?')
             .substringBefore('#')
-        // 目录声明了 fileName 就用它；空白时才从 URL 末段推断。
+        // Prefer the catalog's declared fileName; infer from URL only if blank.
         val candidate = item.fileName
             .ifBlank { fromUrl }
             .takeIf { it.contains('.') && !it.startsWith("index") }
@@ -778,7 +787,7 @@ class RomDownloader(
         return if (cleaned.isBlank()) "${item.id}.img" else cleaned
     }
 
-    /** 只保留文件名里安全的字符，顺带消掉路径穿越的可能。 */
+    /** Keeps only safe filename characters and strips any path traversal segments. */
     private fun sanitizeFileName(raw: String): String {
         val base = raw.substringAfterLast('/').substringAfterLast('\\')
         return base
@@ -821,7 +830,7 @@ class RomDownloader(
     private fun ensureDir(dir: File?) {
         if (dir == null || dir.isDirectory) return
         if (!dir.mkdirs() && !dir.isDirectory) {
-            throw IOException("无法创建目录：${dir.absolutePath}")
+            throw IOException("Unable to create directory: ${dir.absolutePath}")
         }
     }
 }

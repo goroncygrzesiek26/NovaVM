@@ -112,14 +112,14 @@ class TelemetryAndPortForwardTest {
     fun `summary marks disabled rules and withId keeps the ports`() {
         val rule = PortForwardRule(
             id = "r3",
-            label = "SSH 调试",
+            label = "SSH Debug",
             hostPort = 2222,
             guestPort = 22,
             enabled = false
         )
 
         assertTrue(rule.summary().contains("127.0.0.1:2222 → 22"))
-        assertTrue(rule.summary().contains("已停用"))
+        assertTrue(rule.summary().contains("(Disabled)"))
 
         val copy = rule.withId("r3-copy")
         assertEquals("r3-copy", copy.id)
@@ -194,7 +194,7 @@ class TelemetryAndPortForwardTest {
         val created = runCatching {
             Files.createSymbolicLink(link.toPath(), outside.toPath())
         }.isSuccess
-        assumeTrue("该文件系统不支持创建符号链接，跳过", created)
+        assumeTrue("Filesystem does not support symbolic links, skipping", created)
 
         // Still only the two regular files (5 + 10 bytes): the link adds nothing.
         assertEquals(15L, VmTelemetryMonitor.directorySize(File(vmDir, "shared")))
@@ -227,11 +227,11 @@ class TelemetryAndPortForwardTest {
     // ---------------------------------------------------------------------
 
     @Test
-    fun `quick commands carry chinese labels and hmp commands`() {
+    fun `quick commands carry labels and hmp commands`() {
         val quick = QmpTerminalController.quickCommands
 
         assertEquals(6, quick.size)
-        assertEquals("运行状态" to "info status", quick.first())
+        assertEquals("Status" to "info status", quick.first())
         assertEquals(
             listOf(
                 "info status",
@@ -257,7 +257,7 @@ class TelemetryAndPortForwardTest {
         assertTrue(entry.isError)
         assertEquals("", entry.command)
         assertEquals(QmpTerminalController.EMPTY_COMMAND_HINT, entry.response)
-        assertEquals("（空命令）", entry.echoLine())
+        assertEquals("(empty command)", entry.echoLine())
         assertTrue(entry.timestampMs > 0L)
     }
 
@@ -275,7 +275,7 @@ class TelemetryAndPortForwardTest {
         assertTrue(text.contains("human-monitor-command"))
         assertTrue(text.contains(QmpCommands.humanMonitor("info status")))
         assertTrue(text.contains("VM status: paused"))
-        assertTrue(text.contains("合成输出"))
+        assertTrue(text.contains("Synthetic output"))
     }
 
     @Test
@@ -292,8 +292,8 @@ class TelemetryAndPortForwardTest {
         val entry = QmpTerminalController.executeCommand(4444, "info registers", isVmRunningWithQemu = false)
 
         assertFalse(entry.isError)
-        assertTrue(entry.response.contains("待发送命令"))
-        assertFalse(entry.response.contains("合成输出"))
+        assertTrue(entry.response.contains("Pending command"))
+        assertFalse(entry.response.contains("Synthetic output"))
     }
 
     @Test

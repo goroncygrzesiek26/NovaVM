@@ -14,10 +14,11 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 
 /**
- * 内置镜像目录 + 下载器纯函数的 JVM 测试（不触网）。
+ * Pure JVM tests for the built-in ROM catalog and downloader helpers (no network access).
  *
- * 目录断言的重点是“每一项都能真的下到二进制文件”：不允许目录页 URL、不允许
- * 空文件名、不允许重复 id；下载器断言的重点是 HTML 响应能被干净地拦下来。
+ * Catalog assertions verify that every entry resolves to a real binary file: no directory URLs,
+ * no blank file names, and no duplicate IDs; downloader assertions verify that HTML responses
+ * are cleanly rejected.
  */
 class RomCatalogAndDownloaderTest {
 
@@ -26,66 +27,66 @@ class RomCatalogAndDownloaderTest {
 
     private val catalog: List<RomCatalogItem> = RomRepository.builtInCatalog()
 
-    // ------------------------------------------------------------ 目录覆盖面
+    // ------------------------------------------------------------ Catalog coverage
 
     @Test
     fun `catalog ships at least fifteen entries`() {
-        assertTrue("目录条目太少：${catalog.size}", catalog.size >= 15)
+        assertTrue("Too few catalog entries: ${catalog.size}", catalog.size >= 15)
     }
 
     @Test
-    fun `catalog covers the three chinese categories with both architectures`() {
+    fun `catalog covers the three categories with both architectures`() {
         val categories = catalog.map { it.category }.toSet()
-        assertTrue("缺少「安卓」分类", categories.contains("安卓"))
-        assertTrue("缺少「轻量 Linux」分类", categories.contains("轻量 Linux"))
-        assertTrue("缺少「开发与安全」分类", categories.contains("开发与安全"))
+        assertTrue("Missing 'Android' category", categories.contains("Android"))
+        assertTrue("Missing 'Lightweight Linux' category", categories.contains("Lightweight Linux"))
+        assertTrue("Missing 'Dev & Security' category", categories.contains("Dev & Security"))
 
         val architectures = catalog.map { it.architecture }.toSet()
-        assertTrue("缺少 ARM64 条目", architectures.contains(VmArchitecture.ARM64))
-        assertTrue("缺少 X86_64 条目", architectures.contains(VmArchitecture.X86_64))
+        assertTrue("Missing ARM64 entries", architectures.contains(VmArchitecture.ARM64))
+        assertTrue("Missing X86_64 entries", architectures.contains(VmArchitecture.X86_64))
     }
 
     @Test
     fun `catalog gives every category at least two entries`() {
         val byCategory = catalog.groupBy { it.category }
-        listOf("安卓", "轻量 Linux", "开发与安全").forEach { category ->
+        listOf("Android", "Lightweight Linux", "Dev & Security").forEach { category ->
             val size = byCategory[category]?.size ?: 0
-            assertTrue("分类「$category」条目过少：$size", size >= 2)
+            assertTrue("Category '$category' has too few entries: $size", size >= 2)
         }
     }
 
     @Test
     fun `catalog ids are unique`() {
         val ids = catalog.map { it.id }
-        assertEquals("id 有重复", ids.size, ids.toSet().size)
+        assertEquals("Duplicate IDs found", ids.size, ids.toSet().size)
     }
 
     @Test
     fun `catalog entries all declare a usable file name`() {
         catalog.forEach { item ->
-            assertTrue("${item.id} 缺 fileName", item.fileName.isNotBlank())
-            assertFalse("${item.id} 的 fileName 是目录", item.fileName.endsWith("/"))
-            assertTrue("${item.id} 的 fileName 没有扩展名：${item.fileName}", item.fileName.contains('.'))
-            assertFalse("${item.id} 的 fileName 含路径分隔符", item.fileName.contains('/'))
+            assertTrue("${item.id} is missing fileName", item.fileName.isNotBlank())
+            assertFalse("${item.id} fileName is a directory", item.fileName.endsWith("/"))
+            assertTrue("${item.id} fileName has no extension: ${item.fileName}", item.fileName.contains('.'))
+            assertFalse("${item.id} fileName contains path separator", item.fileName.contains('/'))
         }
     }
 
-    // -------------------------------------------------------- 下载地址有效性
+    // -------------------------------------------------------- Download URL validity
 
     @Test
     fun `every download url points at a file not an html directory page`() {
         catalog.forEach { item ->
             val url = item.downloadUrl
             assertTrue(
-                "${item.id} 不是绝对地址：$url",
+                "${item.id} is not an absolute URL: $url",
                 url.startsWith("http://") || url.startsWith("https://")
             )
-            assertFalse("${item.id} 指向了目录（以 / 结尾）：$url", url.endsWith("/"))
+            assertFalse("${item.id} points to a directory (ends with /): $url", url.endsWith("/"))
 
             val lastSegment = url.substringAfterLast('/')
             val looksLikeFile =
                 lastSegment.contains('.') || lastSegment.equals("download", ignoreCase = true)
-            assertTrue("${item.id} 的末段不像文件：$url", looksLikeFile)
+            assertTrue("${item.id} trailing segment does not look like a file: $url", looksLikeFile)
         }
     }
 
@@ -95,11 +96,11 @@ class RomCatalogAndDownloaderTest {
             val mirror = item.mirrorUrl
             if (mirror.isBlank()) return@forEach
             assertTrue(
-                "${item.id} 的镜像地址不是绝对地址：$mirror",
+                "${item.id} mirror URL is not absolute: $mirror",
                 mirror.startsWith("http://") || mirror.startsWith("https://")
             )
-            assertFalse("${item.id} 的镜像地址以 / 结尾：$mirror", mirror.endsWith("/"))
-            assertTrue("${item.id} 的镜像地址与主地址相同", mirror != item.downloadUrl)
+            assertFalse("${item.id} mirror URL ends with /: $mirror", mirror.endsWith("/"))
+            assertTrue("${item.id} mirror URL duplicates downloadUrl", mirror != item.downloadUrl)
         }
     }
 
@@ -108,18 +109,18 @@ class RomCatalogAndDownloaderTest {
         catalog.forEach { item ->
             val urls = listOf(item.downloadUrl, item.mirrorUrl) + item.extraMirrors
             urls.filter { it.isNotBlank() }.forEach { url ->
-                // 清华 TUNA 对不少出口 IP 直接 403，已整体替换为官方 CDN / 阿里云 / 中科大。
+                // Tsinghua TUNA returns 403 for many egress IPs; replaced with official CDNs / Aliyun / USTC.
                 assertFalse(
-                    "${item.id} 仍在使用会 403 的清华镜像：$url",
+                    "${item.id} still uses TUNA mirror that returns 403: $url",
                     url.contains("tuna.tsinghua.edu.cn")
                 )
             }
         }
 
-        // 主链路挂掉时还得能下：带备用镜像的条目不能太少。
+        // Downloads must still succeed if the primary link fails: require enough entries with mirrors.
         val withMirror = catalog.count { it.mirrorUrl.isNotBlank() || it.extraMirrors.isNotEmpty() }
         assertTrue(
-            "带备用镜像的条目太少：$withMirror/${catalog.size}",
+            "Too few entries with fallback mirrors: $withMirror/${catalog.size}",
             withMirror >= 5
         )
     }
@@ -129,12 +130,12 @@ class RomCatalogAndDownloaderTest {
         catalog.forEach { item ->
             item.extraMirrors.forEach { url ->
                 assertTrue(
-                    "${item.id} 的备用镜像不是绝对地址：$url",
+                    "${item.id} extra mirror is not absolute: $url",
                     url.startsWith("http://") || url.startsWith("https://")
                 )
-                assertFalse("${item.id} 的备用镜像以 / 结尾：$url", url.endsWith("/"))
-                assertTrue("${item.id} 的备用镜像与主地址重复：$url", url != item.downloadUrl)
-                assertTrue("${item.id} 的备用镜像与 mirrorUrl 重复：$url", url != item.mirrorUrl)
+                assertFalse("${item.id} extra mirror ends with /: $url", url.endsWith("/"))
+                assertTrue("${item.id} extra mirror duplicates downloadUrl: $url", url != item.downloadUrl)
+                assertTrue("${item.id} extra mirror duplicates mirrorUrl: $url", url != item.mirrorUrl)
             }
         }
     }
@@ -142,16 +143,16 @@ class RomCatalogAndDownloaderTest {
     @Test
     fun `catalog metadata stays display friendly`() {
         catalog.forEach { item ->
-            assertTrue("${item.id} 缺名称", item.name.isNotBlank())
-            assertTrue("${item.id} 缺版本", item.version.isNotBlank())
-            assertTrue("${item.id} 缺描述", item.description.isNotBlank())
-            assertTrue("${item.id} 缺来源地址", item.sourceUrl.isNotBlank())
-            assertTrue("${item.id} 缺许可证", item.license.isNotBlank())
-            assertTrue("${item.id} 体积不合理", item.approxSizeMb in 1L..10_000L)
+            assertTrue("${item.id} is missing name", item.name.isNotBlank())
+            assertTrue("${item.id} is missing version", item.version.isNotBlank())
+            assertTrue("${item.id} is missing description", item.description.isNotBlank())
+            assertTrue("${item.id} is missing sourceUrl", item.sourceUrl.isNotBlank())
+            assertTrue("${item.id} is missing license", item.license.isNotBlank())
+            assertTrue("${item.id} has unreasonable size", item.approxSizeMb in 1L..10_000L)
         }
     }
 
-    // ------------------------------------------------ 新字段的向后兼容默认值
+    // ------------------------------------------------ Backward-compatible defaults for new fields
 
     @Test
     fun `new catalog fields fall back to backward compatible defaults`() {
@@ -160,8 +161,8 @@ class RomCatalogAndDownloaderTest {
             name = "Legacy",
             version = "1",
             architecture = VmArchitecture.ARM64,
-            category = "安卓",
-            description = "旧构造方式",
+            category = "Android",
+            description = "Legacy constructor",
             downloadUrl = "https://example.invalid/legacy.iso",
             sourceUrl = "https://example.invalid/",
             license = "MIT",
@@ -173,7 +174,7 @@ class RomCatalogAndDownloaderTest {
         assertTrue(legacy.tags.isEmpty())
     }
 
-    // ------------------------------------------------------ HTML 响应拦截
+    // ------------------------------------------------------ HTML response interception
 
     @Test
     fun `isHtmlContentType rejects html pages`() {
@@ -194,25 +195,28 @@ class RomCatalogAndDownloaderTest {
         assertFalse(RomDownloader.isHtmlContentType("application/x-xz"))
         assertFalse(RomDownloader.isHtmlContentType("application/gzip"))
         assertFalse(RomDownloader.isHtmlContentType("image/png"))
-        // 近邻类型不应被误伤：纯文本 / XML 都不是 HTML 页面。
+        // Neighboring text types must not be rejected: plain text and XML are not HTML pages.
         assertFalse(RomDownloader.isHtmlContentType("text/plain"))
         assertFalse(RomDownloader.isHtmlContentType("text/xml"))
     }
 
     @Test
-    fun `html error message is the documented chinese text`() {
-        assertEquals("链接返回了 HTML 页面而非二进制镜像", RomDownloader.HTML_CONTENT_ERROR)
+    fun `html error message is the documented text`() {
+        assertEquals(
+            "URL returned an HTML page instead of a binary image",
+            RomDownloader.HTML_CONTENT_ERROR
+        )
     }
 
-    // ---------------------------------------------------------- 重定向解析
+    // ---------------------------------------------------------- Redirect resolution
 
     @Test
     fun `redirect status set covers the manual follow list`() {
         listOf(301, 302, 303, 307, 308).forEach { code ->
-            assertTrue("$code 应被当作重定向", RomDownloader.isRedirectStatus(code))
+            assertTrue("$code should be treated as a redirect", RomDownloader.isRedirectStatus(code))
         }
         listOf(200, 206, 204, 304, 400, 403, 404, 500).forEach { code ->
-            assertFalse("$code 不应被当作重定向", RomDownloader.isRedirectStatus(code))
+            assertFalse("$code should not be treated as a redirect", RomDownloader.isRedirectStatus(code))
         }
         assertEquals(6, RomDownloader.MAX_REDIRECTS)
     }
@@ -246,7 +250,7 @@ class RomCatalogAndDownloaderTest {
             )
         )
         assertEquals(
-            // RFC 3986：相对地址替换掉 base 的最后一段（"download"），保留其父目录。
+            // RFC 3986: a relative path replaces the last segment of base ("download"), keeping its parent directory.
             "https://sourceforge.net/projects/android-x86/files/Release%209.0/" +
                 "android-x86_64-9.0-r2.iso/next.iso",
             RomDownloader.resolveRedirect(base, "next.iso")
@@ -266,7 +270,7 @@ class RomCatalogAndDownloaderTest {
         assertEquals(base, RomDownloader.resolveRedirect(base, "   "))
     }
 
-    // ------------------------------------------------------ 运行时包下载目录
+    // ------------------------------------------------------ Runtime download directory
 
     @Test
     fun `runtime downloader keeps downloads under the configured directory`() {
@@ -277,7 +281,7 @@ class RomCatalogAndDownloaderTest {
             File(root, RomDownloader.DOWNLOAD_DIR_NAME).absolutePath,
             downloader.runtimeDownloadsDir.absolutePath
         )
-        assertFalse("构造时不应创建目录", downloader.runtimeDownloadsDir.exists())
+        assertFalse("Constructor must not create the directory eagerly", downloader.runtimeDownloadsDir.exists())
         assertTrue(downloader.downloads.value.isEmpty())
     }
 

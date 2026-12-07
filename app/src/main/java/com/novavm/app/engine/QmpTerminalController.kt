@@ -19,7 +19,7 @@ data class QmpConsoleEntry(
 ) {
 
     /** Echo line suitable for a monospace console pane. */
-    fun echoLine(): String = if (command.isEmpty()) "（空命令）" else "(qemu) $command"
+    fun echoLine(): String = if (command.isEmpty()) "(empty command)" else "(qemu) $command"
 }
 
 /**
@@ -36,21 +36,21 @@ data class QmpConsoleEntry(
 object QmpTerminalController {
 
     /** Marks every offline reply so a synthetic payload is never mistaken for real. */
-    const val OFFLINE_MARKER: String = "【控制台模式】"
+    const val OFFLINE_MARKER: String = "[Console Mode]"
 
     /** Shown when the user submits an empty line. */
     const val EMPTY_COMMAND_HINT: String =
-        "命令为空：请输入一条 HMP 命令（例如 info status / info block / info network），" +
-            "或点击上方的快捷命令按钮。未向 QMP 发送任何内容。"
+        "Command is empty: please enter an HMP command (e.g. info status / info block / info network), " +
+            "or tap a quick command button above. Nothing was sent to QMP."
 
     /** One-tap HMP commands, ordered for the console chip row. */
     val quickCommands: List<Pair<String, String>> = listOf(
-        "运行状态" to "info status",
-        "KVM 状态" to "info kvm",
-        "块设备" to "info block",
-        "网络信息" to "info network",
-        "系统重启" to "system_reset",
-        "安全关机" to "system_powerdown"
+        "Status" to "info status",
+        "KVM Status" to "info kvm",
+        "Block Devices" to "info block",
+        "Network Info" to "info network",
+        "System Reset" to "system_reset",
+        "Power Down" to "system_powerdown"
     )
 
     /**
@@ -123,7 +123,7 @@ object QmpTerminalController {
                 return@use QmpConsoleEntry(
                     timestampMs = now,
                     command = command,
-                    response = "QMP 错误：$detail",
+                    response = "QMP error: $detail",
                     isError = true
                 )
             }
@@ -142,10 +142,10 @@ object QmpTerminalController {
      */
     private fun humanMonitorText(response: QmpResponse): String {
         val element = response.returnValue
-            ?: return "(命令已执行，QEMU 未返回输出)"
+            ?: return "(Command executed; QEMU returned no output)"
         val text = runCatching { element.jsonPrimitive.content }.getOrNull()
             ?: element.toString()
-        return text.trim().ifEmpty { "(命令已执行，无输出)" }
+        return text.trim().ifEmpty { "(Command executed; no output)" }
     }
 
     /**
@@ -154,25 +154,25 @@ object QmpTerminalController {
      */
     private fun offlineResponse(qmpPort: Int, command: String, error: Throwable?): String =
         buildString {
-            appendLine("$OFFLINE_MARKER 当前未检测到运行中的 QEMU 进程，已切换到离线控制台。")
-            appendLine("目标通道：127.0.0.1:$qmpPort（QMP over TCP）")
-            appendLine("待发送命令：${QmpCommands.humanMonitor(command)}")
+            appendLine("$OFFLINE_MARKER No running QEMU process detected; switched to offline console.")
+            appendLine("Target channel: 127.0.0.1:$qmpPort (QMP over TCP)")
+            appendLine("Pending command: ${QmpCommands.humanMonitor(command)}")
             if (error != null) {
-                appendLine("连接/执行失败：${describeFailure(error)}")
+                appendLine("Connection/execution failed: ${describeFailure(error)}")
             }
-            appendLine("说明：启动该虚拟机后，本终端会自动改用真实 QMP 通道并返回 QEMU 的实际输出。")
+            appendLine("Note: Once this VM is started, this terminal will automatically switch to the live QMP channel and return actual QEMU output.")
 
             val synthetic = syntheticReplies[command]
             if (synthetic != null) {
                 appendLine()
-                appendLine("—— 合成输出（离线示例，非真实 QEMU 数据）——")
+                appendLine("-- Synthetic output (offline example, not live QEMU data) --")
                 appendLine(synthetic)
             }
         }
 
     private fun describeFailure(error: Throwable): String = when (error) {
         is QmpException -> error.message ?: error.javaClass.simpleName
-        is IOException -> error.message ?: "网络层 I/O 异常"
+        is IOException -> error.message ?: "Network I/O error"
         else -> error.message ?: error.javaClass.simpleName
     }
 }

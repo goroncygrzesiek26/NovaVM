@@ -126,7 +126,7 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
         const val PRIVACY_PIN_MIN_LENGTH = 4
         const val PRIVACY_PIN_MAX_LENGTH = 6
 
-        /** 每台虚拟机保留的 QMP 控制台行数上限（防止长时间使用后无限增长）。 */
+        /** Max QMP console history entries retained per VM to prevent unbounded growth. */
         const val QMP_HISTORY_LIMIT = 200
     }
 
@@ -143,9 +143,9 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
     val routePlaybackStates: StateFlow<Map<String, RoutePlaybackState>> =
         app.routeSimulator.playbackStates
 
-    // ------------------------------------------- 运行时 / 下载 / 控制台状态
+    // ------------------------------------------- runtime / downloads / console state
 
-    /** QEMU 运行时组件的安装快照，由 [refreshRuntimeStatus] 刷新。 */
+    /** Snapshot of installed QEMU runtime components, refreshed by [refreshRuntimeStatus]. */
     private val _runtimeStatus = MutableStateFlow(
         RuntimeStatus(
             qemuAarch64Path = null,
@@ -157,14 +157,14 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
     )
     val runtimeStatus: StateFlow<RuntimeStatus> = _runtimeStatus.asStateFlow()
 
-    /** 目录镜像下载进度，键为 [RomCatalogItem.id]。 */
+    /** Catalog ROM download progress, keyed by [RomCatalogItem.id]. */
     val romDownloads: StateFlow<Map<String, RomDownloadState>> = app.romDownloader.downloads
 
-    /** 每台虚拟机的 QMP/HMP 控制台历史，最新的在末尾。 */
+    /** Per-VM QMP/HMP console history, newest entries last. */
     private val _qmpHistory = MutableStateFlow<Map<String, List<QmpConsoleEntry>>>(emptyMap())
     val qmpHistory: StateFlow<Map<String, List<QmpConsoleEntry>>> = _qmpHistory.asStateFlow()
 
-    /** 每台虚拟机最近一次存储遥测结果。 */
+    /** Most recent storage telemetry snapshot for each VM. */
     private val _storageStats = MutableStateFlow<Map<String, VmStorageStats>>(emptyMap())
     val storageStats: StateFlow<Map<String, VmStorageStats>> = _storageStats.asStateFlow()
 
@@ -287,7 +287,7 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
             refresh()
             selectVm(profileId)
             _state.update { it.copy(loading = false) }
-            toast("虚拟机已创建")
+            toast("VM created")
             onCreated(profileId)
         }
     }
@@ -304,7 +304,7 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
             refresh()
             selectVm(profileId)
             _state.update { it.copy(loading = false) }
-            toast("已创建默认虚拟机")
+            toast("Default VM created")
             onCreated(profileId)
         }
     }
@@ -330,14 +330,14 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
                 created
             }
             if (clone == null) {
-                toast("克隆失败：找不到该虚拟机", isError = true)
+                toast("Clone failed: VM not found", isError = true)
                 return@io
             }
             app.vmInstanceManager.refresh()
             app.vmInstanceManager.appendConsole(clone.id, "Cloned from $vmId")
             app.setActiveVm(clone.id)
             refresh()
-            toast("已克隆为 ${clone.name}")
+            toast("Cloned as ${clone.name}")
         }
     }
 
@@ -351,11 +351,11 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
             if (_state.value.selectedVmId == vmId) {
                 _state.update { it.copy(selectedVmId = null, sharedFiles = emptyList(), consoleLog = emptyList()) }
             }
-            // 控制台历史与遥测属于已消失的虚拟机，一并丢弃避免内存泄漏。
+            // Discard console history and telemetry for the deleted VM to avoid leaks.
             _qmpHistory.update { it - vmId }
             _storageStats.update { it - vmId }
             refresh()
-            toast(if (removed) "虚拟机已删除" else "删除失败", isError = !removed)
+            toast(if (removed) "VM deleted" else "Delete failed", isError = !removed)
         }
     }
 
@@ -371,7 +371,7 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
             _state.update {
                 it.copy(runtimes = app.vmInstanceManager.states.value.associateBy { s -> s.vmId })
             }
-            toast(if (started) "虚拟机已启动" else "虚拟机已在运行", isError = !started)
+            toast(if (started) "VM started" else "VM is already running", isError = !started)
         }
     }
 
@@ -384,7 +384,7 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
             _state.update {
                 it.copy(runtimes = app.vmInstanceManager.states.value.associateBy { s -> s.vmId })
             }
-            toast(if (stopped) "虚拟机已停止" else "虚拟机已处于停止状态", isError = !stopped)
+            toast(if (stopped) "VM stopped" else "VM is already stopped", isError = !stopped)
         }
     }
 
@@ -394,7 +394,7 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
             _state.update {
                 it.copy(runtimes = app.vmInstanceManager.states.value.associateBy { s -> s.vmId })
             }
-            toast(if (paused) "已暂停" else "当前状态无法暂停", isError = !paused)
+            toast(if (paused) "VM paused" else "Cannot pause in current state", isError = !paused)
         }
     }
 
@@ -404,7 +404,7 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
             _state.update {
                 it.copy(runtimes = app.vmInstanceManager.states.value.associateBy { s -> s.vmId })
             }
-            toast(if (resumed) "已恢复运行" else "当前状态无法恢复", isError = !resumed)
+            toast(if (resumed) "VM resumed" else "Cannot resume in current state", isError = !resumed)
         }
     }
 
@@ -426,14 +426,14 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
         io {
             val profile = onDisk { app.vmRepository.get(vmId) }
             if (profile == null) {
-                toast("找不到该虚拟机", isError = true)
+                toast("VM not found", isError = true)
                 return@io
             }
             onDisk { app.vmRepository.update(profile.copy(hardware = hardware)) }
             regenerateBootFiles(profile.copy(hardware = hardware))
             refresh()
             reloadSelected()
-            toast("硬件配置已保存")
+            toast("Hardware config saved")
         }
     }
 
@@ -441,14 +441,14 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
         io {
             val profile = onDisk { app.vmRepository.get(vmId) }
             if (profile == null) {
-                toast("找不到该虚拟机", isError = true)
+                toast("VM not found", isError = true)
                 return@io
             }
             onDisk { app.vmRepository.update(profile.copy(deviceSpoof = spoof)) }
             regenerateBootFiles(profile.copy(deviceSpoof = spoof))
             refresh()
             reloadSelected()
-            toast("设备指纹已更新")
+            toast("Device fingerprint updated")
         }
     }
 
@@ -456,14 +456,14 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
         io {
             val profile = onDisk { app.vmRepository.get(vmId) }
             if (profile == null) {
-                toast("找不到该虚拟机", isError = true)
+                toast("VM not found", isError = true)
                 return@io
             }
             onDisk { app.vmRepository.update(profile.copy(rootXposed = config)) }
             regenerateBootFiles(profile.copy(rootXposed = config))
             refresh()
             reloadSelected()
-            toast("Root / Xposed 配置已保存")
+            toast("Root / Xposed config saved")
         }
     }
 
@@ -483,7 +483,7 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
 
     // ------------------------------------------------------ VMOS parity suite
 
-    /** Host apps offered by the 「导入本机应用」 segment on the transfer screen. */
+    /** Host apps offered by the "Import Host App" segment on the transfer screen. */
     private val _hostApps = MutableStateFlow<List<HostAppInfo>>(emptyList())
     val hostApps: StateFlow<List<HostAppInfo>> = _hostApps.asStateFlow()
 
@@ -493,15 +493,15 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
     private val backupManager = VmBackupManager()
 
     /**
-     * 一键新机：同时重置 [DeviceSpoofConfig]（IMEI / Android ID / Wi-Fi MAC）与
-     * [ExtendedDeviceIdentity]（IMSI / ICCID / GAID / 序列号 / 运营商 / BSSID /
-     * 蓝牙 MAC），落盘后重新生成客户机引导脚本。
+     * One-key new device: resets both [DeviceSpoofConfig] (IMEI / Android ID / Wi-Fi MAC) and
+     * [ExtendedDeviceIdentity] (IMSI / ICCID / GAID / serial / carrier / BSSID / Bluetooth MAC),
+     * persists the profile, and regenerates guest boot scripts.
      */
     fun oneKeyNewDevice(vmId: String) {
         io {
             val profile = onDisk { app.vmRepository.get(vmId) }
             if (profile == null) {
-                toast("找不到该虚拟机", isError = true)
+                toast("VM not found", isError = true)
                 return@io
             }
             val (spoof, identity) = OneKeyNewDeviceGenerator.generateFullDeviceIdentity(
@@ -515,16 +515,16 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
             regenerateBootFiles(updated)
             refresh()
             reloadSelected()
-            toast("已完成一键新机")
+            toast("New device identity applied")
         }
     }
 
     fun updateGms(vmId: String, gms: GmsConfig) {
-        saveFeatureConfig(vmId, "Google 服务框架配置已更新") { it.copy(gms = gms) }
+        saveFeatureConfig(vmId, "Google Services config updated") { it.copy(gms = gms) }
     }
 
     fun updateSensors(vmId: String, sensors: VirtualSensorConfig) {
-        saveFeatureConfig(vmId, "虚拟传感器配置已更新") { it.copy(sensors = sensors) }
+        saveFeatureConfig(vmId, "Virtual sensor config updated") { it.copy(sensors = sensors) }
     }
 
     /**
@@ -536,7 +536,7 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
         io {
             val profile = onDisk { app.vmRepository.get(vmId) }
             if (profile == null) {
-                toast("找不到该虚拟机", isError = true)
+                toast("VM not found", isError = true)
                 return@io
             }
             val updated = profile.copy(keepAlive = keepAlive)
@@ -546,7 +546,7 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
             syncKeepAliveService(profiles)
             refresh()
             reloadSelected()
-            toast(if (keepAlive.screenOffKeepAlive) "已开启息屏挂机" else "已关闭息屏挂机")
+            toast(if (keepAlive.screenOffKeepAlive) "Screen-off keep-alive enabled" else "Screen-off keep-alive disabled")
         }
     }
 
@@ -554,10 +554,10 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
         val normalized = pin.trim()
         val validLength = normalized.length in PRIVACY_PIN_MIN_LENGTH..PRIVACY_PIN_MAX_LENGTH
         if (!validLength || normalized.any { !it.isDigit() }) {
-            toast("隐私密码需为 4-6 位数字", isError = true)
+            toast("Privacy PIN must be 4-6 digits", isError = true)
             return
         }
-        saveFeatureConfig(vmId, "隐私密码已设置") { profile ->
+        saveFeatureConfig(vmId, "Privacy PIN set") { profile ->
             profile.copy(
                 privacyLock = VmPrivacyLockConfig(
                     enabled = true,
@@ -568,7 +568,7 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun disablePrivacyLock(vmId: String) {
-        saveFeatureConfig(vmId, "隐私锁已关闭") {
+        saveFeatureConfig(vmId, "Privacy lock disabled") {
             it.copy(privacyLock = VmPrivacyLockConfig())
         }
     }
@@ -605,21 +605,21 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
                 "[ OK ] host app staged: ${app.packageName} -> ${staged.name}"
             )
             reloadSelected()
-            toast("已导入本机应用：${app.appName}")
+            toast("Host app imported: ${app.appName}")
         }
     }
 
-    /** 整机备份导出：把 `.nvmbak`（ZIP）写入用户选择的 URI。 */
+    /** Full VM backup export: writes a `.nvmbak` (ZIP) archive to the user-selected URI. */
     fun exportVmBackup(vmId: String, uri: Uri) {
         io {
             val profile = onDisk { app.vmRepository.get(vmId) }
             if (profile == null) {
-                toast("找不到该虚拟机", isError = true)
+                toast("VM not found", isError = true)
                 return@io
             }
             val summary = onDisk {
                 val output = app.contentResolver.openOutputStream(uri)
-                    ?: error("无法写入备份文件")
+                    ?: error("Unable to write backup file")
                 output.use {
                     backupManager.exportVmToZip(
                         profile = profile,
@@ -628,22 +628,22 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
                     )
                 }
             }
-            toast("备份已导出：${summary.fileCount} 个文件 · ${summary.totalBytes / 1024} KB")
+            toast("Backup exported: ${summary.fileCount} files · ${summary.totalBytes / 1024} KB")
         }
     }
 
-    /** 整机备份导入：从 `.nvmbak` 还原为一台新虚拟机。 */
+    /** Full VM backup import: restores a `.nvmbak` archive into a new VM. */
     fun importVmBackup(uri: Uri) {
         io {
             val imported = onDisk {
                 val input = app.contentResolver.openInputStream(uri)
-                    ?: error("无法读取备份文件")
+                    ?: error("Unable to read backup file")
                 input.use { backupManager.importVmFromZip(it, app.vmRepository) }
             }
             app.vmInstanceManager.refresh()
             refresh()
             selectVm(imported.id)
-            toast("已导入备份：${imported.displayName}")
+            toast("Backup imported: ${imported.displayName}")
         }
     }
 
@@ -656,7 +656,7 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
      */
     fun syncHostClipboardToVm(vmId: String, text: String) {
         if (text.isEmpty()) {
-            toast("本机剪切板为空，未同步", isError = true)
+            toast("Host clipboard is empty; nothing synced", isError = true)
             return
         }
         io {
@@ -671,7 +671,7 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
                 "[ OK ] clipboard synced to shared/${target.name}"
             )
             reloadSelected()
-            toast("已同步本机剪切板到虚拟机")
+            toast("Host clipboard synced to VM")
         }
     }
 
@@ -684,7 +684,7 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
         io {
             val profile = onDisk { app.vmRepository.get(vmId) }
             if (profile == null) {
-                toast("找不到该虚拟机", isError = true)
+                toast("VM not found", isError = true)
                 return@io
             }
             val updated = transform(profile)
@@ -707,10 +707,10 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    /** Manual 「停止挂机」 from the home banner / display HUD. */
+    /** Manual "Stop Keep-Alive" from the home banner / display HUD. */
     fun stopKeepAliveService() {
         KeepAliveService.stop(app)
-        toast("已停止息屏挂机")
+        toast("Screen-off keep-alive stopped")
     }
 
     // ------------------------------------------------------- virtual location
@@ -720,7 +720,7 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
      * re-syncs `novavm_gps.nmea` / `apply_location.sh`.
      */
     fun updateVirtualLocation(vmId: String, config: VirtualLocationConfig) {
-        saveVirtualLocation(vmId, config, toastText = "虚拟定位已更新")
+        saveVirtualLocation(vmId, config, toastText = "Virtual location updated")
     }
 
     /**
@@ -731,7 +731,7 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
         io {
             val profile = onDisk { app.vmRepository.get(vmId) }
             if (profile == null) {
-                toast("找不到该虚拟机", isError = true)
+                toast("VM not found", isError = true)
                 return@io
             }
             val gps = profile.virtualLocation
@@ -759,7 +759,7 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
         io {
             val profile = onDisk { app.vmRepository.get(vmId) }
             if (profile == null) {
-                toast("找不到该虚拟机", isError = true)
+                toast("VM not found", isError = true)
                 return@io
             }
             applyVirtualLocation(
@@ -798,14 +798,14 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
                     enabled = true,
                     latitude = GeoMath.clampLat(point.latitude),
                     longitude = GeoMath.normalizeLon(point.longitude),
-                    presetName = "地图选点定位"
+                    presetName = "Map Pin"
                 )
             }
-            if (found) toast("已按地图选点更新定位")
+            if (found) toast("Location updated from map pin")
         }
     }
 
-    /** Appends a waypoint tapped while in 规划路径 mode. */
+    /** Appends a waypoint tapped while in Plan Route mode. */
     fun addRouteWaypoint(vmId: String, point: GeoPoint) {
         io {
             val found = mutateGps(vmId) { gps ->
@@ -813,7 +813,7 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
                     latitude = GeoMath.clampLat(point.latitude),
                     longitude = GeoMath.normalizeLon(point.longitude),
                     altitude = gps.altitude,
-                    label = "途经点 ${gps.routeWaypoints.size + 1}"
+                    label = "Waypoint ${gps.routeWaypoints.size + 1}"
                 )
                 gps.copy(
                     enabled = true,
@@ -821,7 +821,7 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
                     routeWaypoints = gps.routeWaypoints + waypoint
                 )
             }
-            if (found) toast("已添加途经点")
+            if (found) toast("Waypoint added")
         }
     }
 
@@ -829,12 +829,12 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
         io {
             val profile = onDisk { app.vmRepository.get(vmId) }
             if (profile == null) {
-                toast("找不到该虚拟机", isError = true)
+                toast("VM not found", isError = true)
                 return@io
             }
             val waypoints = profile.virtualLocation.routeWaypoints
             if (index !in waypoints.indices) {
-                toast("没有可删除的途经点", isError = true)
+                toast("No waypoint to remove", isError = true)
                 return@io
             }
             applyVirtualLocation(
@@ -843,7 +843,7 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
                     routeWaypoints = waypoints.filterIndexed { i, _ -> i != index }
                 )
             )
-            toast("已移除途经点")
+            toast("Waypoint removed")
         }
     }
 
@@ -857,7 +857,7 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
             }
             if (found) {
                 app.routeSimulator.forget(vmId)
-                toast("路径已清空")
+                toast("Route cleared")
             }
         }
     }
@@ -878,7 +878,7 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
             }
             if (found) {
                 app.routeSimulator.stopAndReset(vmId)
-                toast("已生成示例路线（6 个途经点）")
+                toast("Sample route generated (6 waypoints)")
             }
         }
     }
@@ -886,7 +886,7 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
     fun setRouteLoopMode(vmId: String, mode: RouteLoopMode) {
         io {
             val found = mutateGps(vmId) { it.copy(loopMode = mode) }
-            if (found) toast("循环模式已更新")
+            if (found) toast("Loop mode updated")
         }
     }
 
@@ -895,27 +895,27 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
             val found = mutateGps(vmId) {
                 it.copy(speedMps = speedMps.coerceIn(0.5f, 35f))
             }
-            if (found) toast("模拟速度已更新")
+            if (found) toast("Simulation speed updated")
         }
     }
 
     fun startRouteSimulation(vmId: String) {
         if (app.routeSimulator.start(vmId)) {
-            toast("路线模拟已开始")
+            toast("Route simulation started")
             refreshConsole(vmId)
         } else {
-            toast("请先规划至少两个途经点", isError = true)
+            toast("Please add at least 2 waypoints first", isError = true)
         }
     }
 
     fun pauseRouteSimulation(vmId: String) {
         val paused = app.routeSimulator.pause(vmId)
-        toast(if (paused) "路线模拟已暂停" else "当前没有正在播放的路线", isError = !paused)
+        toast(if (paused) "Route simulation paused" else "No active route playback", isError = !paused)
     }
 
     fun resetRouteSimulation(vmId: String) {
         app.routeSimulator.stopAndReset(vmId)
-        toast("路线模拟已重置")
+        toast("Route simulation reset")
     }
 
     private suspend fun mutateGps(
@@ -924,7 +924,7 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
     ): Boolean {
         val profile = onDisk { app.vmRepository.get(vmId) }
         if (profile == null) {
-            toast("找不到该虚拟机", isError = true)
+            toast("VM not found", isError = true)
             return false
         }
         applyVirtualLocation(profile, transform(profile.virtualLocation))
@@ -940,7 +940,7 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
             }
             refresh()
             reloadSelected()
-            toast(if (snapshot != null) "快照已创建" else "快照创建失败", isError = snapshot == null)
+            toast(if (snapshot != null) "Snapshot created" else "Failed to create snapshot", isError = snapshot == null)
         }
     }
 
@@ -949,7 +949,7 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
             val restored = app.vmInstanceManager.restoreSnapshot(vmId, snapshotId)
             refresh()
             reloadSelected()
-            toast(if (restored) "正在恢复快照" else "快照不存在", isError = !restored)
+            toast(if (restored) "Restoring snapshot" else "Snapshot not found", isError = !restored)
         }
     }
 
@@ -958,7 +958,7 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
             val deleted = onDisk { app.vmInstanceManager.deleteSnapshot(vmId, snapshotId) }
             refresh()
             reloadSelected()
-            toast(if (deleted) "快照已删除" else "快照删除失败", isError = !deleted)
+            toast(if (deleted) "Snapshot deleted" else "Failed to delete snapshot", isError = !deleted)
         }
     }
 
@@ -973,7 +973,7 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
                     // `use {}` guarantees the SAF descriptor is released even when
                     // the copy throws, which otherwise leaks an fd per attempt.
                     val input = app.contentResolver.openInputStream(uri)
-                        ?: error("无法读取所选文件")
+                        ?: error("Unable to read selected file")
                     input.use {
                         app.romRepository.importRom(
                             input = it,
@@ -991,7 +991,7 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
                         loading = false
                     )
                 }
-                toast("镜像已导入：${rom.displayName}")
+                toast("ROM imported: ${rom.displayName}")
             } finally {
                 // Failure path: never leave the wizard stuck behind a spinner.
                 _state.update { it.copy(loading = false) }
@@ -1003,15 +1003,15 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
         io {
             val deleted = onDisk { app.romRepository.delete(romId) }
             refresh()
-            toast(if (deleted) "镜像已删除" else "镜像删除失败", isError = !deleted)
+            toast(if (deleted) "ROM deleted" else "Failed to delete ROM", isError = !deleted)
         }
     }
 
     /**
-     * 一键建机：用本地镜像的绝对路径与架构创建一台已绑定 ROM 的虚拟机。
+     * One-tap VM creation: creates a VM bound to a local ROM's path and architecture.
      *
-     * 只写 `romPath` + `architecture` 两个字段，其余硬件/指纹走默认值，
-     * 用户之后仍可以在详情页里继续调参。
+     * Only sets `romPath` and `architecture`; hardware and device fingerprint use defaults
+     * and can be customized later on the VM detail screen.
      */
     fun createVmFromRom(rom: ImportedRom) {
         _state.update { it.copy(loading = true) }
@@ -1019,7 +1019,7 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
             try {
                 val profileId = onDisk {
                     val created = app.vmInstanceManager.createProfile(
-                        name = "${rom.displayName} 虚拟机",
+                        name = "${rom.displayName} VM",
                         architecture = rom.architecture,
                         backendType = VmBackendType.AUTO,
                         hardware = VmHardwareConfig(
@@ -1037,21 +1037,21 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
                 app.vmInstanceManager.refresh()
                 refresh()
                 selectVm(profileId)
-                toast("已基于 ${rom.displayName} 创建虚拟机")
+                toast("VM created from ${rom.displayName}")
             } finally {
                 _state.update { it.copy(loading = false) }
             }
         }
     }
 
-    // --------------------------------------------------------- 运行时环境
+    // --------------------------------------------------------- runtime environment
 
-    /** 重新扫描 `runtime/bin` 与 `runtime/firmware`，刷新四个组件状态。 */
+    /** Rescans `runtime/bin` and `runtime/firmware` to refresh all four component states. */
     fun refreshRuntimeStatus() {
         io { inspectRuntime() }
     }
 
-    /** 读取一次运行时状态并同步到 [runtimeStatus]；失败时退回“全部未导入”。 */
+    /** Reads runtime status into [runtimeStatus]; falls back to all-missing on error. */
     private suspend fun inspectRuntime(): RuntimeStatus {
         val status = onDisk { runCatching { app.runtimeSetupManager.inspect() } }
             .getOrElse {
@@ -1067,23 +1067,23 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
         return status
     }
 
-    /** 导入运行时 `.zip` 包；白名单与 Zip-Slip 防护由安装器负责。 */
+    /** Imports a runtime `.zip` archive; allowlist and Zip-Slip checks are enforced by the installer. */
     fun importRuntimeZip(uri: Uri) {
         _state.update { it.copy(loading = true) }
         io {
             try {
                 val created = onDisk {
                     val input = app.contentResolver.openInputStream(uri)
-                        ?: error("无法读取所选运行时压缩包")
-                    // `use {}` 保证 SAF 描述符一定被释放，导入失败也不泄漏 fd。
+                        ?: error("Unable to read selected runtime archive")
+                    // `use {}` guarantees the SAF descriptor is released even on import failure.
                     input.use { app.runtimeSetupManager.importRuntimeArchive(it) }
                 }
                 inspectRuntime()
                 toast(
                     text = if (created.isEmpty()) {
-                        "压缩包内没有可识别的运行时组件"
+                        "No recognized runtime components found in archive"
                     } else {
-                        "已导入 ${created.size} 个运行时组件"
+                        "Imported ${created.size} runtime components"
                     },
                     isError = created.isEmpty()
                 )
@@ -1093,11 +1093,11 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    /** 导入单个 QEMU 可执行文件或 UEFI 固件；[targetName] 必须在白名单内。 */
+    /** Imports a single QEMU binary or UEFI firmware; [targetName] must be in the allowlist. */
     fun importQemuBinary(uri: Uri, targetName: String) {
         val name = targetName.trim()
         if (name !in RuntimeSetupManager.ALLOWED_NAMES) {
-            toast("不支持的运行时文件名：${name.ifBlank { "（空）" }}", isError = true)
+            toast("Unsupported runtime filename: ${name.ifBlank { "(empty)" }}", isError = true)
             return
         }
         _state.update { it.copy(loading = true) }
@@ -1105,11 +1105,11 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
             try {
                 val target = onDisk {
                     val input = app.contentResolver.openInputStream(uri)
-                        ?: error("无法读取所选文件")
+                        ?: error("Unable to read selected file")
                     input.use { app.runtimeSetupManager.importBinary(it, name) }
                 }
                 inspectRuntime()
-                toast("已导入 ${target.name}")
+                toast("Imported ${target.name}")
             } finally {
                 _state.update { it.copy(loading = false) }
             }
@@ -1117,24 +1117,24 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     /**
-     * 在线下载一条运行时目录项（QEMU 模拟器 / UEFI 固件 / 运行时包）。
+     * Downloads a runtime catalog package (QEMU emulator / UEFI firmware / runtime bundle).
      *
-     * 下载复用 [com.novavm.app.data.RomDownloader] 的同一条管线（`.part` 续传、重定向跟随、
-     * HTML 页面拦截与镜像回退），落盘在 `runtime/downloads/`；完成后自动安装：
-     * 压缩包走 [RuntimeSetupManager.importRuntimeArchive]，单文件走
-     * [RuntimeSetupManager.importBinary]，随后刷新四个状态 pill。
+     * Reuses the [com.novavm.app.data.RomDownloader] pipeline (`.part` resume, redirects,
+     * HTML error detection, mirror fallback), saves under `runtime/downloads/`, and auto-installs
+     * via [RuntimeSetupManager.importRuntimeArchive] or [RuntimeSetupManager.importBinary] before
+     * refreshing the four status pills.
      */
     fun downloadRuntimePackage(item: RuntimePackageItem) {
         app.romDownloader.startRuntimeDownload(
             item = item,
             runtimeDir = app.runtimeSetupManager.runtimeDir
         ) { file ->
-            // 回调发生在下载器的 IO 协程里，这里切回 ViewModel 作用域再改 UI 状态。
+            // Callback runs on the downloader's IO coroutine; hop back to viewModelScope for UI state.
             viewModelScope.launch { installDownloadedRuntime(item, file) }
         }
     }
 
-    /** 把已下载的运行时文件交给安装器，并按安装结果提示用户。 */
+    /** Hands a downloaded runtime file to the installer and notifies the user of the outcome. */
     private suspend fun installDownloadedRuntime(item: RuntimePackageItem, file: File) {
         runCatching {
             val created = onDisk {
@@ -1148,9 +1148,9 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
             }
             inspectRuntime()
             if (created.isEmpty()) {
-                toast("运行时分发包内没有可识别的组件", isError = true)
+                toast("No recognized components in runtime package", isError = true)
             } else {
-                toast("已安装运行时：${item.name}")
+                toast("Runtime installed: ${item.name}")
             }
         }.onFailure { error ->
             toast(
@@ -1161,11 +1161,10 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     /**
-     * 自动扫描本机常见目录，把现成的 QEMU 二进制 / UEFI 固件直接导入运行时目录。
+     * Scans common local directories for existing QEMU binaries / UEFI firmware and imports them.
      *
-     * 扫描范围：共享下载目录 `/sdcard/Download`、应用外部文件目录、
-     * Termux 的 `/data/data/com.termux/files/usr/bin`。目录缺失或无权限时静默跳过，
-     * 一个都没找到就提示用户可以改为在线下载。
+     * Scans `/sdcard/Download`, the app's external files directory, and Termux's
+     * `/data/data/com.termux/files/usr/bin`. Missing or inaccessible directories are skipped.
      */
     fun scanAndImportLocalRuntime() {
         _state.update { it.copy(loading = true) }
@@ -1179,7 +1178,7 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
                 val found = onDisk { RuntimeCatalog.scanDirectoriesForRuntime(searchDirs) }
                 if (found.isEmpty()) {
                     toast(
-                        text = "未在常见目录检测到 QEMU 二进制，可在线下载或手动导入",
+                        text = "No QEMU binaries found in common directories; download online or import manually",
                         isError = true
                     )
                     return@io
@@ -1196,16 +1195,16 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
                         }.onSuccess {
                             imported++
                         }.onFailure { error ->
-                            failures += "${candidate.targetName}（${error.message ?: "导入失败"}）"
+                            failures += "${candidate.targetName} (${error.message ?: "import failed"})"
                         }
                     }
                 }
                 inspectRuntime()
                 toast(
                     text = if (imported == 0) {
-                        "检测到 ${found.size} 个文件但均未导入：${failures.joinToString("；")}"
+                        "Detected ${found.size} files, but none imported: ${failures.joinToString("; ")}"
                     } else {
-                        "已扫描到 ${found.size} 个运行时组件，成功导入 $imported 个"
+                        "Found ${found.size} runtime components, imported $imported"
                     },
                     isError = imported == 0
                 )
@@ -1215,19 +1214,19 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    // --------------------------------------------------------- 镜像下载
+    // --------------------------------------------------------- ROM downloads
 
-    /** 开始（或续传）下载目录镜像，完成后自动登记进镜像库。 */
+    /** Starts or resumes a catalog ROM download and registers it in the library upon completion. */
     fun startRomDownload(item: RomCatalogItem) {
         app.romDownloader.startDownload(item, app.romRepository)
     }
 
-    /** 取消下载并丢弃未完成的残片。 */
+    /** Cancels an active download and discards partial data. */
     fun cancelRomDownload(catalogId: String) {
         app.romDownloader.cancel(catalogId)
     }
 
-    /** 下载完成时把新镜像并入 UI 列表，用户无需再手动导入。 */
+    /** Merges completed downloads into the UI list so the user doesn't have to import manually. */
     private suspend fun trackRomDownloads() {
         val handled = mutableSetOf<String>()
         app.romDownloader.downloads.collect { downloads ->
@@ -1249,16 +1248,16 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
         _state.update { it.copy(importedRoms = roms, romProbes = probes) }
     }
 
-    // --------------------------------------------------------- 端口转发
+    // --------------------------------------------------------- port forwarding
 
-    /** 新增一条端口转发规则；同名 id 视为覆盖并重新启用。 */
+    /** Adds a port-forwarding rule; a matching id overwrites and re-enables the existing rule. */
     fun addPortForward(vmId: String, rule: PortForwardRule) {
         val invalid = rule.validationMessage()
         if (invalid != null) {
             toast(invalid, isError = true)
             return
         }
-        mutatePortForwards(vmId, "已添加端口转发：${rule.label}") { rules ->
+        mutatePortForwards(vmId, "Port forward added: ${rule.label}") { rules ->
             if (rules.any { it.id == rule.id }) {
                 rules.map { existing ->
                     if (existing.id == rule.id) rule.copy(enabled = true) else existing
@@ -1270,20 +1269,20 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun removePortForward(vmId: String, ruleId: String) {
-        mutatePortForwards(vmId, "已删除端口转发") { rules ->
+        mutatePortForwards(vmId, "Port forward removed") { rules ->
             rules.filterNot { it.id == ruleId }
         }
     }
 
     fun togglePortForward(vmId: String, ruleId: String) {
-        mutatePortForwards(vmId, "端口转发状态已更新") { rules ->
+        mutatePortForwards(vmId, "Port forward updated") { rules ->
             rules.map { rule ->
                 if (rule.id == ruleId) rule.copy(enabled = !rule.enabled) else rule
             }
         }
     }
 
-    /** 统一的规则改写入口：落盘、刷新列表与选中态。 */
+    /** Shared mutation path for port-forward rules: persists, refreshes list and selection. */
     private fun mutatePortForwards(
         vmId: String,
         message: String,
@@ -1292,7 +1291,7 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
         io {
             val profile = onDisk { app.vmRepository.get(vmId) }
             if (profile == null) {
-                toast("找不到该虚拟机", isError = true)
+                toast("VM not found", isError = true)
                 return@io
             }
             val updated = profile.copy(portForwards = transform(profile.portForwards))
@@ -1303,16 +1302,16 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    // ------------------------------------------------- 端口转发 / QMP 控制台
+    // ------------------------------------------------- port forwarding / QMP console
 
-    /** 自定义规则使用的短 id（预设规则用 [com.novavm.app.data.PortForwardPresets] 的固定 id）。 */
+    /** Short id for custom rules (presets use fixed ids from [com.novavm.app.data.PortForwardPresets]). */
     fun newRuleId(): String = UUID.randomUUID().toString().take(8)
 
     /**
-     * 执行一条 HMP 指令。
+     * Executes an HMP command.
      *
-     * 有真实 QEMU 进程时走 QMP 通道，否则 [QmpTerminalController] 返回带离线标记
-     * 的诊断；两种结果都会追加到 [qmpHistory]，供终端面板滚动查看。
+     * Routes over QMP when a live QEMU process is running; otherwise [QmpTerminalController]
+     * returns an offline diagnostic entry. Both are appended to [qmpHistory].
      */
     fun executeQmpCommand(vmId: String, rawCommand: String) {
         io {
@@ -1335,14 +1334,14 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    // --------------------------------------------------------- 存储遥测
+    // --------------------------------------------------------- storage telemetry
 
-    /** 重新统计虚拟机目录 / 磁盘镜像 / 共享目录 / 模块目录与快照数量。 */
+    /** Recalculates VM directory, disk image, shared folder, modules folder, and snapshot stats. */
     fun refreshStorageStats(vmId: String) {
         io {
             val profile = onDisk { app.vmRepository.get(vmId) }
             if (profile == null) {
-                toast("找不到该虚拟机", isError = true)
+                toast("VM not found", isError = true)
                 return@io
             }
             val stats = onDisk {
@@ -1418,11 +1417,11 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
                 val name = displayName(uri)
                 val target = onDisk {
                     val input = app.contentResolver.openInputStream(uri)
-                        ?: error("无法读取所选文件")
+                        ?: error("Unable to read selected file")
                     input.use { app.transferManagerFor(vmId).importFile(it, name) }
                 }
                 reloadSelected()
-                toast("已导入到共享目录：${target.name}")
+                toast("Imported to shared folder: ${target.name}")
             } finally {
                 _state.update { it.copy(loading = false) }
             }
@@ -1436,11 +1435,11 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
                 val name = displayName(uri)
                 val staged = onDisk {
                     val input = app.contentResolver.openInputStream(uri)
-                        ?: error("无法读取所选文件")
+                        ?: error("Unable to read selected file")
                     input.use { app.transferManagerFor(vmId).stageApk(it, name) }
                 }
                 reloadSelected()
-                toast("APK 已推送：${staged.name}")
+                toast("APK pushed: ${staged.name}")
             } finally {
                 _state.update { it.copy(loading = false) }
             }
@@ -1451,7 +1450,7 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
         io {
             val deleted = onDisk { app.transferManagerFor(vmId).deleteFile(relativePath) }
             reloadSelected()
-            toast(if (deleted) "已删除 $relativePath" else "删除失败", isError = !deleted)
+            toast(if (deleted) "Deleted $relativePath" else "Delete failed", isError = !deleted)
         }
     }
 
@@ -1460,10 +1459,10 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
             val transfer = app.transferManagerFor(vmId)
             onDisk {
                 val output = app.contentResolver.openOutputStream(targetUri)
-                    ?: error("无法写入目标文件")
+                    ?: error("Unable to write target file")
                 output.use { transfer.exportFile(relativePath, it) }
             }
-            toast("已导出 $relativePath")
+            toast("Exported $relativePath")
         }
     }
 
@@ -1472,13 +1471,13 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
             val name = displayName(uri)
             val profile = onDisk { app.vmRepository.get(vmId) }
             if (profile == null) {
-                toast("找不到该虚拟机", isError = true)
+                toast("VM not found", isError = true)
                 return@io
             }
             val configurator = app.rootXposedConfiguratorFor(vmId)
             val staged = onDisk {
                 val input = app.contentResolver.openInputStream(uri)
-                    ?: error("无法读取所选文件")
+                    ?: error("Unable to read selected file")
                 input.use { configurator.stageModule(it, name) }
             }
             val config = profile.rootXposed.copy(
@@ -1488,7 +1487,7 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
             regenerateBootFiles(profile.copy(rootXposed = config))
             refresh()
             reloadSelected()
-            toast("模块已添加：${staged.name}")
+            toast("Module added: ${staged.name}")
         }
     }
 
@@ -1496,7 +1495,7 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
         io {
             val profile = onDisk { app.vmRepository.get(vmId) }
             if (profile == null) {
-                toast("找不到该虚拟机", isError = true)
+                toast("VM not found", isError = true)
                 return@io
             }
             onDisk { app.rootXposedConfiguratorFor(vmId).removeModule(fileName) }
@@ -1507,7 +1506,7 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
             regenerateBootFiles(profile.copy(rootXposed = config))
             refresh()
             reloadSelected()
-            toast("模块已移除")
+            toast("Module removed")
         }
     }
 

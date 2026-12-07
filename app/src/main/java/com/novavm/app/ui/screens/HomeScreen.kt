@@ -122,7 +122,7 @@ fun HomeScreen(
                 containerColor = NovaPalette.Cyan,
                 contentColor = Color(0xFF04121C),
                 icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                text = { Text("创建虚拟机", fontWeight = FontWeight.SemiBold) }
+                text = { Text("Create VM", fontWeight = FontWeight.SemiBold) }
             )
         }
     ) { padding ->
@@ -176,8 +176,8 @@ fun HomeScreen(
             } else {
                 item {
                     SectionTitle(
-                        title = "虚拟机实例",
-                        subtitle = "${state.vms.size} 台设备 · 本地沙箱"
+                        title = "VM Instances",
+                        subtitle = "${state.vms.size} devices · Local Sandbox"
                     )
                 }
                 items(state.vms, key = { it.id }) { profile ->
@@ -233,19 +233,19 @@ private fun KeepAliveBanner(onStop: () -> Unit) {
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                text = "息屏挂机中",
+                text = "Screen-Off Keep-Alive",
                 color = NovaPalette.Emerald,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold
             )
             Text(
-                text = "屏幕关闭后虚拟机继续运行",
+                text = "VMs keep running while the screen is off",
                 color = NovaPalette.TextMuted,
                 fontSize = 10.sp
             )
         }
         TextButton(onClick = onStop) {
-            Text("停止挂机", color = NovaPalette.Coral, fontSize = 11.sp)
+            Text("Stop", color = NovaPalette.Coral, fontSize = 11.sp)
         }
     }
 }
@@ -264,11 +264,11 @@ private fun PrivacyPinDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("隐私密码解锁") },
+        title = { Text("Unlock Privacy Lock") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "「$vmName」已启用隐私锁，请输入 4-6 位数字密码。",
+                    text = "\"$vmName\" is locked. Enter your 4-6 digit privacy PIN.",
                     color = NovaPalette.TextSecondary,
                     fontSize = 12.sp
                 )
@@ -278,7 +278,7 @@ private fun PrivacyPinDialog(
                         pin = input.filter { it.isDigit() }.take(6)
                         error = null
                     },
-                    label = { Text("隐私密码") },
+                    label = { Text("Privacy PIN") },
                     singleLine = true,
                     isError = error != null,
                     visualTransformation = PasswordVisualTransformation(),
@@ -295,17 +295,17 @@ private fun PrivacyPinDialog(
                 val candidate = pin.trim()
                 when {
                     candidate.length < NovaVmViewModel.PRIVACY_PIN_MIN_LENGTH ->
-                        error = "请输入 4-6 位数字密码"
+                        error = "Enter a 4-6 digit PIN"
                     onVerified(candidate) -> Unit
                     else -> {
-                        error = "密码错误，请重试"
+                        error = "Incorrect PIN, please try again"
                         pin = ""
                     }
                 }
-            }) { Text("解锁", color = NovaPalette.Cyan) }
+            }) { Text("Unlock", color = NovaPalette.Cyan) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
+            TextButton(onClick = onDismiss) { Text("Cancel") }
         },
         containerColor = NovaPalette.SurfaceElevated
     )
@@ -327,7 +327,7 @@ private fun Header(onRefresh: () -> Unit, onImportBackup: () -> Unit) {
                 letterSpacing = 2.sp
             )
             Text(
-                text = "// 全系统 Android 虚拟机控制台",
+                text = "// Full-System Android VM Console",
                 color = NovaPalette.TextMuted,
                 fontSize = 11.sp,
                 fontFamily = FontFamily.Monospace
@@ -335,7 +335,7 @@ private fun Header(onRefresh: () -> Unit, onImportBackup: () -> Unit) {
         }
         ActionChip(
             icon = Icons.Default.SettingsBackupRestore,
-            label = "导入备份",
+            label = "Import Backup",
             accent = NovaPalette.Cyan,
             onClick = onImportBackup
         )
@@ -343,7 +343,7 @@ private fun Header(onRefresh: () -> Unit, onImportBackup: () -> Unit) {
         IconButton(onClick = onRefresh) {
             Icon(
                 imageVector = Icons.Default.Refresh,
-                contentDescription = "刷新",
+                contentDescription = "Refresh",
                 tint = NovaPalette.TextSecondary
             )
         }
@@ -364,7 +364,7 @@ private fun CapabilityCard(state: NovaUiState, onRefresh: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = "宿主虚拟化能力",
+                        text = "Host Virtualization Capabilities",
                         color = NovaPalette.TextPrimary,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold
@@ -380,7 +380,7 @@ private fun CapabilityCard(state: NovaUiState, onRefresh: () -> Unit) {
                 IconButton(onClick = onRefresh) {
                     Icon(
                         Icons.Default.Refresh,
-                        contentDescription = "重新探测",
+                        contentDescription = "Re-probe",
                         tint = NovaPalette.TextMuted,
                         modifier = Modifier.size(18.dp)
                     )
@@ -390,12 +390,12 @@ private fun CapabilityCard(state: NovaUiState, onRefresh: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CapabilityBadge(
                     label = "CPU",
-                    value = "${caps.cpuCores} 核",
+                    value = "${caps.cpuCores} cores",
                     modifier = Modifier.weight(1f)
                 )
                 CapabilityBadge(
                     label = "RAM",
-                    value = if (caps.totalRamMb > 0) "${caps.totalRamMb} MB" else "未知",
+                    value = if (caps.totalRamMb > 0) "${caps.totalRamMb} MB" else "Unknown",
                     modifier = Modifier.weight(1f)
                 )
                 CapabilityBadge(
@@ -408,23 +408,23 @@ private fun CapabilityCard(state: NovaUiState, onRefresh: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CapabilityBadge(
                     label = "KVM",
-                    value = if (caps.kvmAvailable) "可用" else "TCG 软件",
+                    value = if (caps.kvmAvailable) "Available" else "TCG Software",
                     accent = if (caps.kvmAvailable) NovaPalette.Emerald else NovaPalette.Amber,
                     modifier = Modifier.weight(1f)
                 )
                 CapabilityBadge(
                     label = "AVF",
                     value = when {
-                        caps.avfUsable -> "可用"
-                        caps.sdkInt >= 33 -> "已探测 / 未启用"
-                        else -> "需 Android 13+"
+                        caps.avfUsable -> "Available"
+                        caps.sdkInt >= 33 -> "Detected / Disabled"
+                        else -> "Android 13+ Required"
                     },
                     accent = if (caps.avfUsable) NovaPalette.Emerald else NovaPalette.TextSecondary,
                     modifier = Modifier.weight(1f)
                 )
                 CapabilityBadge(
                     label = "QEMU",
-                    value = if (caps.qemuBinaryPresent) "已就绪" else "控制台模式",
+                    value = if (caps.qemuBinaryPresent) "Ready" else "Console Mode",
                     accent = if (caps.qemuBinaryPresent) NovaPalette.Emerald else NovaPalette.Amber,
                     modifier = Modifier.weight(1f)
                 )
@@ -462,13 +462,13 @@ private fun EmptyStateCard(onQuickCreate: () -> Unit, onOpenCreate: () -> Unit) 
             }
             Spacer(Modifier.height(14.dp))
             Text(
-                text = "还没有虚拟机",
+                text = "No VMs Yet",
                 color = NovaPalette.TextPrimary,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold
             )
             Text(
-                text = "一键创建一台 Pixel 8 Pro 设备，或自定义硬件规格",
+                text = "Create a default Pixel 8 Pro VM in one tap, or customize hardware specs",
                 color = NovaPalette.TextMuted,
                 fontSize = 12.sp,
                 modifier = Modifier.padding(top = 4.dp)
@@ -476,10 +476,10 @@ private fun EmptyStateCard(onQuickCreate: () -> Unit, onOpenCreate: () -> Unit) 
             Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 TextButton(onClick = onQuickCreate) {
-                    Text("一键创建默认设备", color = NovaPalette.Cyan)
+                    Text("Quick Create Default", color = NovaPalette.Cyan)
                 }
                 TextButton(onClick = onOpenCreate) {
-                    Text("自定义创建", color = NovaPalette.TextSecondary)
+                    Text("Custom Create", color = NovaPalette.TextSecondary)
                 }
             }
         }
@@ -541,7 +541,7 @@ private fun VmInstanceCard(
             ) {
                 MetricChip("CPU", "${hardware.cpuCores} vCPU")
                 MetricChip("RAM", "${hardware.ramMb} MB")
-                MetricChip("分辨率", "${hardware.width}x${hardware.height}")
+                MetricChip("Resolution", "${hardware.width}x${hardware.height}")
                 MetricChip("DPI", hardware.dpi.toString())
                 MetricChip("FPS", hardware.targetFps.toString())
                 MetricChip("GPU", hardware.gpuMode.name)
@@ -553,15 +553,15 @@ private fun VmInstanceCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 NovaTag(
-                    text = if (profile.rootXposed.rootEnabled) "ROOT" else "未 Root",
+                    text = if (profile.rootXposed.rootEnabled) "ROOT" else "No Root",
                     color = if (profile.rootXposed.rootEnabled) NovaPalette.Emerald else NovaPalette.TextMuted
                 )
                 NovaTag(
-                    text = if (profile.rootXposed.xposedEnabled) "LSPOSED" else "Xposed 关闭",
+                    text = if (profile.rootXposed.xposedEnabled) "LSPOSED" else "Xposed Off",
                     color = if (profile.rootXposed.xposedEnabled) NovaPalette.Cyan else NovaPalette.TextMuted
                 )
                 NovaTag(
-                    text = if (profile.deviceSpoof.enabled) profile.deviceSpoof.presetName else "原厂指纹",
+                    text = if (profile.deviceSpoof.enabled) profile.deviceSpoof.presetName else "Stock Fingerprint",
                     color = NovaPalette.Amber
                 )
                 if (profile.virtualLocation.enabled) {
@@ -571,10 +571,10 @@ private fun VmInstanceCard(
                     NovaTag(text = if (profile.gms.microGMode) "GMS · MicroG" else "GMS", NovaPalette.Cyan)
                 }
                 if (profile.privacyLock.enabled) {
-                    NovaTag(text = "隐私锁", color = NovaPalette.Amber)
+                    NovaTag(text = "Locked", color = NovaPalette.Amber)
                 }
                 if (profile.keepAlive.screenOffKeepAlive) {
-                    NovaTag(text = "挂机", color = NovaPalette.Violet)
+                    NovaTag(text = "Keep-Alive", color = NovaPalette.Violet)
                 }
             }
 
@@ -590,15 +590,15 @@ private fun VmInstanceCard(
                     } else {
                         Icons.Default.PlayArrow
                     },
-                    label = if (status == VmStatus.RUNNING || status == VmStatus.PAUSED) "停止" else "启动",
+                    label = if (status == VmStatus.RUNNING || status == VmStatus.PAUSED) "Stop" else "Start",
                     accent = if (status == VmStatus.RUNNING) NovaPalette.Coral else NovaPalette.Emerald,
                     onClick = onToggleRun
                 )
-                ActionChip(Icons.Default.OpenInFull, "全屏", NovaPalette.Cyan, onOpenDisplay)
-                ActionChip(Icons.Default.PictureInPictureAlt, "悬浮窗", NovaPalette.Violet, onFloating)
-                ActionChip(Icons.Default.Settings, "设置", NovaPalette.TextSecondary, onSettings)
-                ActionChip(Icons.Default.ContentCopy, "克隆", NovaPalette.TextSecondary, onClone)
-                ActionChip(Icons.Default.Delete, "删除", NovaPalette.Coral, onClick = { confirmDelete = true })
+                ActionChip(Icons.Default.OpenInFull, "Fullscreen", NovaPalette.Cyan, onOpenDisplay)
+                ActionChip(Icons.Default.PictureInPictureAlt, "Floating", NovaPalette.Violet, onFloating)
+                ActionChip(Icons.Default.Settings, "Settings", NovaPalette.TextSecondary, onSettings)
+                ActionChip(Icons.Default.ContentCopy, "Clone", NovaPalette.TextSecondary, onClone)
+                ActionChip(Icons.Default.Delete, "Delete", NovaPalette.Coral, onClick = { confirmDelete = true })
             }
         }
     }
@@ -606,16 +606,16 @@ private fun VmInstanceCard(
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("删除 ${profile.displayName}？") },
-            text = { Text("将同时删除磁盘镜像、共享目录与快照，此操作不可撤销。") },
+            title = { Text("Delete ${profile.displayName}?") },
+            text = { Text("This will permanently delete the disk image, shared folder, and snapshots. This action cannot be undone.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
                     onDelete()
-                }) { Text("删除", color = NovaPalette.Coral) }
+                }) { Text("Delete", color = NovaPalette.Coral) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) { Text("取消") }
+                TextButton(onClick = { confirmDelete = false }) { Text("Cancel") }
             },
             containerColor = NovaPalette.SurfaceElevated
         )

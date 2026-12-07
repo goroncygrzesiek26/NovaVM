@@ -85,14 +85,14 @@ fun TransferScreen(
     var exportTarget by remember { mutableStateOf<String?>(null) }
     val clipboard = LocalClipboardManager.current
 
-    /** 0 = 「文件与 APK」, 1 = 「导入本机应用」. */
+    /** 0 = "Files & APKs", 1 = "Import Host Apps". */
     var segment by remember { mutableStateOf(0) }
     var appQuery by remember { mutableStateOf("") }
     var includeSystemApps by remember { mutableStateOf(false) }
     val hostApps by vm.hostApps.collectAsState()
 
     /**
-     * Host apps are only rendered on the 「导入本机应用」 segment, so the scan is
+     * Host apps are only rendered on the "Import Host Apps" segment, so the scan is
      * driven by the segment too: entering the tab (or flipping the system-app
      * filter) always issues a fresh load, and a failed/empty first scan can no
      * longer leave the tab permanently blank.
@@ -144,13 +144,13 @@ fun TransferScreen(
         item {
             Column {
                 Text(
-                    text = "文件互传",
+                    text = "File Transfer",
                     color = NovaPalette.TextPrimary,
                     fontSize = 24.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "// VirtIO-9p 共享目录 · ADB over TCP",
+                    text = "// VirtIO-9p Shared Folder · ADB over TCP",
                     color = NovaPalette.TextMuted,
                     fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace
@@ -165,7 +165,7 @@ fun TransferScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(Modifier.padding(14.dp)) {
-                    Text("目标虚拟机", color = NovaPalette.TextSecondary, fontSize = 11.sp)
+                    Text("Target VM", color = NovaPalette.TextSecondary, fontSize = 11.sp)
                     Spacer(Modifier.height(6.dp))
                     Box {
                         OutlinedButton(
@@ -174,7 +174,7 @@ fun TransferScreen(
                             shape = RoundedCornerShape(10.dp)
                         ) {
                             Text(
-                                text = profile?.displayName ?: "选择虚拟机",
+                                text = profile?.displayName ?: "Select VM",
                                 color = NovaPalette.TextPrimary,
                                 modifier = Modifier.weight(1f),
                                 fontSize = 13.sp
@@ -214,7 +214,7 @@ fun TransferScreen(
                             NovaTag("VNC :${profile.vncPort}", NovaPalette.TextMuted)
                         }
                         Text(
-                            text = "共享目录挂载点：/mnt/novavm_share  →  ${vm.lastLaunchCommand(profile.id).size} 参数已生成",
+                            text = "Mount point: /mnt/novavm_share  →  ${vm.lastLaunchCommand(profile.id).size} args generated",
                             color = NovaPalette.TextMuted,
                             fontSize = 10.sp,
                             fontFamily = FontFamily.Monospace,
@@ -233,7 +233,7 @@ fun TransferScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "请先创建并选择一台虚拟机，然后即可向它的共享目录传输文件。",
+                        text = "Create and select a VM first to transfer files to its shared folder.",
                         color = NovaPalette.TextMuted,
                         fontSize = 12.sp,
                         modifier = Modifier.padding(18.dp)
@@ -263,7 +263,7 @@ fun TransferScreen(
                             value = appQuery,
                             onValueChange = { appQuery = it },
                             singleLine = true,
-                            label = { Text("搜索本机应用", fontSize = 11.sp) },
+                            label = { Text("Search host apps", fontSize = 11.sp) },
                             leadingIcon = {
                                 Icon(
                                     Icons.Default.Search,
@@ -292,23 +292,23 @@ fun TransferScreen(
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Spacer(Modifier.width(6.dp))
-                                Text("刷新列表", fontSize = 11.sp)
+                                Text("Refresh List", fontSize = 11.sp)
                             }
                             OutlinedButton(
                                 onClick = { includeSystemApps = !includeSystemApps },
                                 shape = RoundedCornerShape(10.dp)
                             ) {
                                 Text(
-                                    text = if (includeSystemApps) "含系统应用" else "仅用户应用",
+                                    text = if (includeSystemApps) "Incl. System Apps" else "User Apps Only",
                                     fontSize = 11.sp,
                                     color = if (includeSystemApps) NovaPalette.Cyan else NovaPalette.TextSecondary
                                 )
                             }
-                            NovaTag("${hostApps.size} 个应用", NovaPalette.Violet)
+                            NovaTag("${hostApps.size} apps", NovaPalette.Violet)
                         }
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            text = "APK 会被复制到 shared/apks/<包名>.apk，客户机可直接安装。",
+                            text = "APKs are copied to shared/apks/<package>.apk for guest installation.",
                             color = NovaPalette.TextMuted,
                             fontSize = 10.sp,
                             fontFamily = FontFamily.Monospace
@@ -323,9 +323,9 @@ fun TransferScreen(
                 item {
                     Text(
                         text = if (hostApps.isEmpty()) {
-                            "未读取到本机应用。可点击「刷新列表」，或打开「含系统应用」再试一次。"
+                            "No host apps found. Tap \"Refresh List\" or enable \"Incl. System Apps\" to retry."
                         } else {
-                            "没有匹配「$appQuery」的应用。"
+                            "No apps matching \"$appQuery\"."
                         },
                         color = NovaPalette.TextMuted,
                         fontSize = 12.sp
@@ -355,7 +355,7 @@ fun TransferScreen(
                     ) {
                         Icon(Icons.Default.Upload, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("导入文件", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Import File", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                     Button(
                         onClick = { apkPicker.launch(arrayOf("application/vnd.android.package-archive", "*/*")) },
@@ -368,7 +368,7 @@ fun TransferScreen(
                     ) {
                         Icon(Icons.Default.Android, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("推送 APK", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Push APK", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -406,9 +406,9 @@ fun TransferScreen(
                     Spacer(Modifier.width(6.dp))
                     Text(
                         text = if (hostClipboard.isBlank()) {
-                            "同步本机剪切板到虚拟机（当前剪切板为空）"
+                            "Sync Host Clipboard to VM (Empty)"
                         } else {
-                            "同步本机剪切板到虚拟机"
+                            "Sync Host Clipboard to VM"
                         },
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
@@ -418,15 +418,15 @@ fun TransferScreen(
 
             item {
                 SectionTitle(
-                    title = "共享文件夹",
-                    subtitle = "shared/ · 导入后立刻对客户机可见"
+                    title = "Shared Folder",
+                    subtitle = "shared/ · Immediately visible to the guest"
                 )
             }
 
             if (state.sharedFiles.isEmpty()) {
                 item {
                     Text(
-                        text = "共享目录为空。",
+                        text = "Shared folder is empty.",
                         color = NovaPalette.TextMuted,
                         fontSize = 12.sp
                     )
@@ -448,10 +448,10 @@ fun TransferScreen(
 
             item {
                 SectionTitle(
-                    title = "ADB 安装命令",
-                    subtitle = "install_apks.sh 已随 ${
+                    title = "ADB Install Commands",
+                    subtitle = "install_apks.sh regenerated for ${
                         state.apkFiles.size
-                    } 个 APK 重新生成"
+                    } APK(s)"
                 )
             }
 
@@ -466,7 +466,7 @@ fun TransferScreen(
                     Column(Modifier.padding(14.dp)) {
                         if (state.adbInstallCommands.isEmpty()) {
                             Text(
-                                text = "推送 APK 后将在此生成 adb connect / install 命令。",
+                                text = "Push an APK to generate adb connect / install commands here.",
                                 color = NovaPalette.TextMuted,
                                 fontSize = 12.sp
                             )
@@ -491,7 +491,7 @@ fun TransferScreen(
                                     ) {
                                         Icon(
                                             Icons.Default.ContentCopy,
-                                            contentDescription = "复制",
+                                            contentDescription = "Copy",
                                             tint = NovaPalette.TextMuted,
                                             modifier = Modifier.size(14.dp)
                                         )
@@ -505,7 +505,7 @@ fun TransferScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "客户端脚本：shared/install_apks.sh",
+                                    text = "Guest script: shared/install_apks.sh",
                                     color = NovaPalette.TextMuted,
                                     fontSize = 10.sp,
                                     fontFamily = FontFamily.Monospace,
@@ -523,7 +523,7 @@ fun TransferScreen(
 
 @Composable
 private fun SegmentToggle(selected: Int, onSelect: (Int) -> Unit) {
-    val labels = listOf("文件与 APK", "导入本机应用")
+    val labels = listOf("Files & APKs", "Import Host Apps")
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -605,9 +605,9 @@ private fun HostAppRow(hostApp: HostAppInfo, onImport: () -> Unit) {
                     maxLines = 1
                 )
                 Text(
-                    text = "版本 ${hostApp.versionName.ifBlank { "未知" }} · " +
+                    text = "v${hostApp.versionName.ifBlank { "unknown" }} · " +
                         formatBytes(hostApp.apkSizeBytes) +
-                        if (hostApp.isSystemApp) " · 系统应用" else "",
+                        if (hostApp.isSystemApp) " · System App" else "",
                     color = NovaPalette.TextSecondary,
                     fontSize = 10.sp,
                     fontFamily = FontFamily.Monospace,
@@ -625,7 +625,7 @@ private fun HostAppRow(hostApp: HostAppInfo, onImport: () -> Unit) {
                 shape = RoundedCornerShape(10.dp),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
             ) {
-                Text("导入", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text("Import", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -671,7 +671,7 @@ private fun SharedFileRow(
                     maxLines = 1
                 )
                 Text(
-                    text = if (file.isDirectory) "目录" else formatBytes(file.sizeBytes),
+                    text = if (file.isDirectory) "Folder" else formatBytes(file.sizeBytes),
                     color = NovaPalette.TextMuted,
                     fontSize = 10.sp,
                     fontFamily = FontFamily.Monospace
@@ -680,7 +680,7 @@ private fun SharedFileRow(
             IconButton(onClick = onExport, enabled = !file.isDirectory) {
                 Icon(
                     Icons.Default.Download,
-                    contentDescription = "导出",
+                    contentDescription = "Export",
                     tint = if (file.isDirectory) NovaPalette.TextMuted else NovaPalette.Cyan,
                     modifier = Modifier.size(17.dp)
                 )
@@ -688,7 +688,7 @@ private fun SharedFileRow(
             IconButton(onClick = onDelete) {
                 Icon(
                     Icons.Default.Delete,
-                    contentDescription = "删除",
+                    contentDescription = "Delete",
                     tint = NovaPalette.Coral,
                     modifier = Modifier.size(17.dp)
                 )

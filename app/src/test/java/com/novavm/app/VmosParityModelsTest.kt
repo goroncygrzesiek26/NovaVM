@@ -63,7 +63,7 @@ class VmosParityModelsTest {
         assertEquals("46001", OneKeyNewDeviceGenerator.chinaUnicom.mccMnc)
         assertEquals("46003", OneKeyNewDeviceGenerator.chinaTelecom.mccMnc)
         assertEquals(
-            listOf("中国移动", "中国联通", "中国电信"),
+            listOf("China Mobile", "China Unicom", "China Telecom"),
             OneKeyNewDeviceGenerator.carrierPresets.take(3).map { it.displayName }
         )
         assertEquals(
@@ -81,7 +81,7 @@ class VmosParityModelsTest {
             random
         )
 
-        assertEquals("中国移动", identity.carrierName)
+        assertEquals("China Mobile", identity.carrierName)
         assertEquals("46000", identity.mccMnc)
         assertEquals(15, identity.imsi.length)
         assertEquals(20, identity.iccid.length)
@@ -148,7 +148,7 @@ class VmosParityModelsTest {
                 gaid = "123e4567-e89b-12d3-a456-426614174000",
                 serialNumber = "A1B2C3D4E5F6",
                 phoneNumber = "13800138000",
-                carrierName = "中国移动",
+                carrierName = "China Mobile",
                 mccMnc = "46000",
                 wifiSsid = "CMCC-1A2B",
                 wifiBssid = "02:11:22:33:44:55",
@@ -240,7 +240,7 @@ class VmosParityModelsTest {
             gaid = "123e4567-e89b-12d3-a456-426614174000",
             serialNumber = "A1B2C3D4E5F6",
             phoneNumber = "13800138000",
-            carrierName = "中国移动",
+            carrierName = "China Mobile",
             mccMnc = "46000",
             wifiSsid = "CMCC-1A2B",
             wifiBssid = "02:11:22:33:44:55",
@@ -284,7 +284,7 @@ class VmosParityModelsTest {
             )
         )
         assertTrue(script.contains("resetprop ro.serialno \"A1B2C3D4E5F6\""))
-        assertTrue(script.contains("resetprop gsm.sim.operator.alpha \"中国移动\""))
+        assertTrue(script.contains("resetprop gsm.sim.operator.alpha \"China Mobile\""))
         assertTrue(script.contains("resetprop gsm.sim.operator.numeric \"46000\""))
         assertTrue(script.contains("resetprop persist.novavm.wifi_ssid \"CMCC-1A2B\""))
         assertTrue(

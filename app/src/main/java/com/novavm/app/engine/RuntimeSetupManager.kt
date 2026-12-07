@@ -7,28 +7,29 @@ import java.io.InputStream
 import java.util.zip.ZipInputStream
 
 /**
- * 运行时组件（QEMU 可执行文件 + UEFI 固件）的安装布局与导入。
+ * Installation layout and importer for runtime assets (QEMU executables + UEFI firmware).
  *
- * 目录结构：
+ * Directory layout:
  * ```
  * <rootDir>/runtime/
  *   bin/        qemu-system-aarch64 / qemu-system-x86_64 / qemu-img
  *   firmware/   edk2-aarch64-code.fd
  * ```
  *
- * 只接受白名单内的文件名，二进制必须真的是 ELF，写入一律走 `临时文件 + 重命名`，
- * 这样即便导入中途被杀掉也不会留下半个可执行文件污染运行时目录。
- * 与 [com.novavm.app.data.RomRepository] 一样完全不依赖 Android，可直接在 JVM 单元测试里跑。
+ * Only allowlisted file names are accepted, binaries must be valid ELF files, and all writes
+ * use `temp file + atomic rename` so an interrupted import never leaves a truncated executable
+ * in the runtime directory. Like [com.novavm.app.data.RomRepository], this class has no Android
+ * dependencies and runs directly in JVM unit tests.
  */
 class RuntimeSetupManager(val rootDir: File) {
 
-    /** 运行时总目录。 */
+    /** Root runtime directory. */
     val runtimeDir: File = File(rootDir, RUNTIME_DIR_NAME)
 
-    /** QEMU 可执行文件目录。 */
+    /** QEMU executable directory. */
     val binDir: File = File(runtimeDir, BIN_DIR_NAME)
 
-    /** UEFI 固件目录。 */
+    /** UEFI firmware directory. */
     val firmwareDir: File = File(runtimeDir, FIRMWARE_DIR_NAME)
 
     companion object {
@@ -41,25 +42,25 @@ class RuntimeSetupManager(val rootDir: File) {
         const val QEMU_IMG = "qemu-img"
         const val UEFI_AARCH64 = "edk2-aarch64-code.fd"
 
-        /** 需要有可执行位的 QEMU 程序。 */
+        /** QEMU binaries that require the executable permission bit. */
         val EXECUTABLE_NAMES: Set<String> = setOf(QEMU_AARCH64, QEMU_X86_64, QEMU_IMG)
 
-        /** 固件文件（不检查 ELF 头）。 */
+        /** Firmware files (not checked for an ELF header). */
         val FIRMWARE_NAMES: Set<String> = setOf(UEFI_AARCH64)
 
-        /** 允许写入运行时目录的全部文件名。 */
+        /** All file names permitted in the runtime directory. */
         val ALLOWED_NAMES: Set<String> = EXECUTABLE_NAMES + FIRMWARE_NAMES
 
-        /** 压缩包解压总大小上限：512 MiB。 */
+        /** Maximum total decompressed archive size: 512 MiB. */
         const val MAX_ARCHIVE_BYTES: Long = 512L * 1024L * 1024L
 
-        /** 上限的中文展示文案。 */
+        /** Human-readable display label for the archive size cap. */
         const val MAX_ARCHIVE_LABEL = "512 MiB"
 
         private const val COPY_BUFFER = 64 * 1024
         private const val TMP_SUFFIX = ".tmp"
 
-        /** ELF 魔数：0x7F 'E' 'L' 'F'。 */
+        /** ELF magic bytes: 0x7F 'E' 'L' 'F'. */
         private val ELF_MAGIC = byteArrayOf(
             0x7F,
             'E'.code.toByte(),
@@ -68,22 +69,22 @@ class RuntimeSetupManager(val rootDir: File) {
         )
     }
 
-    // ------------------------------------------------------------- 目录操作
+    // ------------------------------------------------------------- Directory ops
 
-    /** 创建 `runtime/bin` 与 `runtime/firmware`。 */
+    /** Creates `runtime/bin` and `runtime/firmware`. */
     fun ensureDirs() {
         listOf(runtimeDir, binDir, firmwareDir).forEach { dir ->
             if (!dir.exists() && !dir.mkdirs() && !dir.isDirectory) {
-                throw IOException("无法创建运行时目录：${dir.absolutePath}")
+                throw IOException("Failed to create runtime directory: ${dir.absolutePath}")
             }
         }
     }
 
-    // --------------------------------------------------------------- 检查
+    // --------------------------------------------------------------- Inspection
 
     /**
-     * 扫描运行时目录，返回各组件现状。
-     * 每个组件都以“存在且非空”为准，长度 0 的空壳文件视为未安装。
+     * Scans the runtime directory and returns the current status of each component.
+     * Each component must exist and be non-empty; zero-byte files are treated as not installed.
      */
     fun inspect(): RuntimeStatus {
         val aarch64 = installedBinary(QEMU_AARCH64)
@@ -100,7 +101,7 @@ class RuntimeSetupManager(val rootDir: File) {
         )
     }
 
-    /** 校验文件是否为 ELF 二进制（读取前 4 字节魔数）。 */
+    /** Verifies whether [file] is an ELF binary by checking its first 4 magic bytes. */
     fun isValidElfBinary(file: File): Boolean {
         if (!file.isFile || file.length() < ELF_MAGIC.size) return false
         return try {
@@ -113,36 +114,36 @@ class RuntimeSetupManager(val rootDir: File) {
         }
     }
 
-    /** 返回某架构对应的 QEMU 可执行文件路径，未安装则为 null。 */
+    /** Returns the installed QEMU binary path for [arch], or null if not installed. */
     fun resolveQemuBinary(arch: VmArchitecture): String? = when (arch) {
         VmArchitecture.ARM64 -> installedBinary(QEMU_AARCH64)?.absolutePath
         VmArchitecture.X86_64 -> installedBinary(QEMU_X86_64)?.absolutePath
     }
 
-    // --------------------------------------------------------------- 导入
+    // --------------------------------------------------------------- Import
 
     /**
-     * 把单个文件导入运行时目录。
+     * Imports a single file into the runtime directory.
      *
-     * - [targetName] 只保留文件名部分，且必须命中白名单，否则抛 [IllegalArgumentException]；
-     * - QEMU 程序必须通过 ELF 头校验，否则同样抛 [IllegalArgumentException]；
-     * - 先写 `<name>.tmp`，校验通过后再重命名覆盖，最后补齐可执行位。
+     * - Only the basename of [targetName] is kept, and it must be in the allowlist or [IllegalArgumentException] is thrown;
+     * - QEMU binaries must pass ELF header validation or [IllegalArgumentException] is thrown;
+     * - Writes to `<name>.tmp` first, renames into place after validation, then sets the executable bit.
      *
-     * @return 落盘后的目标文件。
+     * @return The final file written to disk.
      */
     fun importBinary(input: InputStream, targetName: String): File {
         val name = fileNameOf(targetName)
         if (name !in ALLOWED_NAMES) {
-            throw IllegalArgumentException("不支持的运行时文件：$targetName")
+            throw IllegalArgumentException("Unsupported runtime file: $targetName")
         }
         val isExecutable = name in EXECUTABLE_NAMES
         val target = File(if (isExecutable) binDir else firmwareDir, name)
-        val parent = target.parentFile ?: throw IOException("运行时目录无效：${target.absolutePath}")
+        val parent = target.parentFile ?: throw IOException("Invalid runtime directory: ${target.absolutePath}")
         ensureDir(parent)
 
         val temp = File(parent, name + TMP_SUFFIX)
         if (temp.exists() && !temp.delete()) {
-            throw IOException("无法清理临时文件：${temp.absolutePath}")
+            throw IOException("Failed to clean up temporary file: ${temp.absolutePath}")
         }
 
         try {
@@ -151,16 +152,16 @@ class RuntimeSetupManager(val rootDir: File) {
             }
             val written = temp.length()
             if (written <= 0L) {
-                throw IOException("$name 内容为空，已放弃导入")
+                throw IOException("$name is empty; import aborted")
             }
             if (isExecutable && !isValidElfBinary(temp)) {
-                throw IllegalArgumentException("$name 不是有效的 ELF 可执行文件，已放弃导入")
+                throw IllegalArgumentException("$name is not a valid ELF executable; import aborted")
             }
             if (target.exists() && !target.delete()) {
-                throw IOException("无法覆盖旧文件：${target.absolutePath}")
+                throw IOException("Failed to overwrite existing file: ${target.absolutePath}")
             }
             if (!temp.renameTo(target)) {
-                // 跨分区时 renameTo 会失败，退化成复制 + 删除。
+                // renameTo can fail across mount points; fall back to copy + delete.
                 temp.copyTo(target, overwrite = true)
                 temp.delete()
             }
@@ -175,16 +176,16 @@ class RuntimeSetupManager(val rootDir: File) {
     }
 
     /**
-     * 从 `.zip` 运行时包中解出白名单组件。
+     * Extracts allowlisted components from a `.zip` runtime archive.
      *
-     * 安全措施：
-     * - 逐条目校验名称，出现 `..`、绝对路径或驱动器前缀直接拒绝（Zip-Slip）；
-     * - 目标路径再用 canonical path 复核一次，必须仍在 `runtime/` 之内；
-     * - 解压总量超过 [MAX_ARCHIVE_BYTES] 立即中止；
-     * - 非白名单条目跳过，ELF 校验不过的 QEMU 程序跳过；
-     * - 每个条目同样走 `临时文件 + 重命名`，QEMU 程序补可执行位。
+     * Safety checks:
+     * - Validates every entry name and rejects `..`, absolute paths, or drive prefixes (Zip-Slip);
+     * - Double-checks the target path via canonical path to ensure it stays inside `runtime/`;
+     * - Aborts immediately if total extracted bytes exceed [MAX_ARCHIVE_BYTES];
+     * - Skips non-allowlisted entries and QEMU binaries that fail ELF validation;
+     * - Writes each entry via `temp file + rename` and sets the executable bit on QEMU binaries.
      *
-     * @return 实际写入的文件列表（按压缩包内顺序）。
+     * @return List of files actually written (in archive order).
      */
     fun importRuntimeArchive(input: InputStream): List<File> {
         val created = mutableListOf<File>()
@@ -208,12 +209,12 @@ class RuntimeSetupManager(val rootDir: File) {
 
                 val isExecutable = name in EXECUTABLE_NAMES
                 val target = File(if (isExecutable) binDir else firmwareDir, name)
-                val parent = target.parentFile ?: throw IOException("运行时目录无效：${target.absolutePath}")
+                val parent = target.parentFile ?: throw IOException("Invalid runtime directory: ${target.absolutePath}")
                 ensureDir(parent)
 
                 val canonicalTarget = target.absoluteFile.canonicalFile
                 if (!canonicalTarget.path.startsWith(canonicalRoot.path + File.separator)) {
-                    throw IOException("压缩包包含非法路径：$rawName")
+                    throw IOException("Archive contains illegal path: $rawName")
                 }
 
                 val temp = File(parent, name + TMP_SUFFIX)
@@ -228,7 +229,7 @@ class RuntimeSetupManager(val rootDir: File) {
                             entryBytes += read
                             extractedBytes += read
                             if (extractedBytes > MAX_ARCHIVE_BYTES) {
-                                throw IOException("压缩包超过 $MAX_ARCHIVE_LABEL 上限，已中止解压")
+                                throw IOException("Archive exceeds $MAX_ARCHIVE_LABEL limit; extraction aborted")
                             }
                             output.write(buffer, 0, read)
                         }
@@ -271,14 +272,14 @@ class RuntimeSetupManager(val rootDir: File) {
         File(firmwareDir, name).takeIf { it.isFile && it.length() > 0L }
 
     /**
-     * 只取文件名部分，并拒绝 `..` / 绝对路径 / 驱动器前缀。
+     * Extracts only the basename and rejects `..`, absolute paths, or drive prefixes.
      *
-     * 越界路径在这里就抛 [IOException]，白名单校验随后再进行。
+     * Out-of-bounds paths throw [IOException] here before allowlist validation runs.
      */
     private fun fileNameOf(raw: String): String {
         val normalized = raw.replace('\\', '/')
         if (normalized.contains("..") || normalized.startsWith("/") || normalized.contains(':')) {
-            throw IOException("非法路径：$raw")
+            throw IOException("Illegal path: $raw")
         }
         return normalized.trim('/').substringAfterLast('/')
     }
@@ -286,7 +287,7 @@ class RuntimeSetupManager(val rootDir: File) {
     private fun ensureDir(dir: File) {
         if (dir.isDirectory) return
         if (!dir.mkdirs() && !dir.isDirectory) {
-            throw IOException("无法创建目录：${dir.absolutePath}")
+            throw IOException("Failed to create directory: ${dir.absolutePath}")
         }
     }
 
@@ -297,7 +298,7 @@ class RuntimeSetupManager(val rootDir: File) {
 }
 
 /**
- * 运行时安装状态快照，所有路径均为绝对路径，未安装则为 null。
+ * Snapshot of runtime installation status; all paths are absolute, or null if not installed.
  */
 data class RuntimeStatus(
     val qemuAarch64Path: String?,
@@ -307,19 +308,19 @@ data class RuntimeStatus(
     val totalRuntimeBytes: Long
 ) {
 
-    /** 至少有一个可用的 QEMU 系统模拟器。 */
+    /** At least one usable QEMU system emulator is installed. */
     val hasAnyQemu: Boolean
         get() = !qemuAarch64Path.isNullOrBlank() || !qemuX86_64Path.isNullOrBlank()
 
-    /** ARM64 固件是否就位。 */
+    /** Whether the ARM64 UEFI firmware is in place. */
     val hasFirmware: Boolean
         get() = !uefiArm64Path.isNullOrBlank()
 
-    /** 是否具备启动虚拟机的最低条件：QEMU + 固件。 */
+    /** Whether minimum requirements to boot a VM are met: QEMU + firmware. */
     val isReady: Boolean
         get() = hasAnyQemu && hasFirmware
 
-    /** 是否可以从容创建镜像（qcow2 需要 qemu-img）。 */
+    /** Whether disk image management is available (qcow2 requires qemu-img). */
     val canManageImages: Boolean
         get() = !qemuImgPath.isNullOrBlank()
 }

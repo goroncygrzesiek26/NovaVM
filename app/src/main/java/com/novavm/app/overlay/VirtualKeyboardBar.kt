@@ -47,7 +47,7 @@ import com.novavm.app.ui.theme.NovaPalette
  *   ALT / arrows / DEL / ENTER / F1–F12 / Ctrl+Alt+Del) that fire straight
  *   through [HardwareInputMapper] into the RFB key event channel;
  * - row 2, a one-line text field so the user can compose text with the normal
- *   Android IME and inject the whole string with 「发送」.
+ *   Android IME and inject the whole string with "Send".
  *
  * Every keysym is delivered through [onSendKey]; multi-character payloads go
  * through [onSendText] so the caller decides how to frame them.
@@ -148,7 +148,7 @@ fun VirtualKeyboardBar(
                         Box(contentAlignment = Alignment.CenterStart) {
                             if (draft.isEmpty()) {
                                 Text(
-                                    text = "输入字符发送到虚拟机…",
+                                    text = "Type text to send to VM...",
                                     color = NovaPalette.TextMuted,
                                     fontSize = 11.sp,
                                     maxLines = 1
@@ -160,12 +160,12 @@ fun VirtualKeyboardBar(
                 )
             }
             KeyChip(
-                label = "发送",
+                label = "Send",
                 accent = NovaPalette.Emerald,
                 onClick = sendDraft
             )
             KeyChip(
-                label = "收起",
+                label = "Hide",
                 accent = NovaPalette.TextSecondary,
                 onClick = onClose
             )

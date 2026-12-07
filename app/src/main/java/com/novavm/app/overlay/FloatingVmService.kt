@@ -87,7 +87,7 @@ class FloatingVmService : Service() {
         // (or returns early) before startForeground() is eligible for an
         // "did not call startForeground" kill / ANR.
         ensureNotificationChannel()
-        startForeground(NOTIFICATION_ID, buildNotification("NovaVM", "正在启动悬浮窗…"))
+        startForeground(NOTIFICATION_ID, buildNotification("NovaVM", "Starting floating window..."))
 
         if (intent?.action == ACTION_CLOSE) {
             stopSelf()
@@ -96,7 +96,7 @@ class FloatingVmService : Service() {
         // `Settings.canDrawOverlays` can throw on some OEM builds (broken AppOps
         // backend): treat any failure as "not granted" instead of crashing.
         if (!canDrawOverlays()) {
-            Toast.makeText(this, "需要悬浮窗权限才能显示虚拟机窗口", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Overlay permission is required to display the VM window", Toast.LENGTH_LONG).show()
             stopSelf()
             return START_NOT_STICKY
         }
@@ -112,7 +112,7 @@ class FloatingVmService : Service() {
             }
             if (destroyed) return@launch
             if (loaded == null) {
-                Toast.makeText(this@FloatingVmService, "找不到虚拟机", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@FloatingVmService, "VM not found", Toast.LENGTH_SHORT).show()
                 stopSelf()
                 return@launch
             }
@@ -198,7 +198,7 @@ class FloatingVmService : Service() {
         windowParams = params
         windowView = root
         runCatching { windowManager.addView(root, params) }.onFailure {
-            Toast.makeText(this, "无法显示悬浮窗：${it.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Unable to show floating window: ${it.message}", Toast.LENGTH_LONG).show()
             // Both references must be dropped together: a stale params object
             // makes the drag/resize handlers write into a window that no longer
             // exists.
@@ -267,10 +267,10 @@ class FloatingVmService : Service() {
         }
         header.addView(title, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
 
-        header.addView(headerButton("—", "最小化为气泡") { collapseToBubble() })
-        header.addView(headerButton("⤢", "全屏显示") { openFullscreen() })
-        header.addView(headerButton("◐", "切换透明度") { toggleOpacity() })
-        header.addView(headerButton("✕", "关闭悬浮窗") { stopSelf() })
+        header.addView(headerButton("—", "Minimize to bubble") { collapseToBubble() })
+        header.addView(headerButton("⤢", "Fullscreen") { openFullscreen() })
+        header.addView(headerButton("◐", "Toggle opacity") { toggleOpacity() })
+        header.addView(headerButton("✕", "Close floating window") { stopSelf() })
 
         root.addView(header, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(38)))
         attachDrag(header, isBubble = false)
@@ -301,12 +301,12 @@ class FloatingVmService : Service() {
             setPadding(dp(6), dp(3), dp(6), dp(3))
             background = roundedBackground(0xF20D1117.toInt(), 0.92f)
         }
-        miniNav.addView(navButton("返回") { sendKeysym(RfbProtocol.KEYSYM_ESCAPE) })
-        miniNav.addView(navButton("主页") { sendKeysym(0xFF50) })
-        miniNav.addView(navButton("最近") { sendKeysym(0xFF67) })
+        miniNav.addView(navButton("Back") { sendKeysym(RfbProtocol.KEYSYM_ESCAPE) })
+        miniNav.addView(navButton("Home") { sendKeysym(0xFF50) })
+        miniNav.addView(navButton("Recents") { sendKeysym(0xFF67) })
         val spacer = View(this)
         miniNav.addView(spacer, LinearLayout.LayoutParams(0, 1, 1f))
-        val resize = navButton("◢") { toast("拖拽此处调整窗口大小") }
+        val resize = navButton("◢") { toast("Drag here to resize window") }
         attachResize(resize)
         miniNav.addView(resize)
         root.addView(miniNav, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(34)))
@@ -472,10 +472,10 @@ class FloatingVmService : Service() {
             // drag handler believe it owns a live window.
             bubbleView = null
             bubbleParams = null
-            toast("无法显示悬浮球")
+            toast("Unable to show floating bubble")
             return
         }
-        toast("已收起为悬浮球，点击恢复窗口")
+        toast("Minimized to bubble; tap to restore")
     }
 
     private fun restoreFromBubble() {
@@ -514,7 +514,7 @@ class FloatingVmService : Service() {
     private fun toggleOpacity() {
         dimmed = !dimmed
         windowView?.alpha = if (dimmed) 0.68f else 1f
-        toast(if (dimmed) "窗口半透明" else "窗口不透明")
+        toast(if (dimmed) "Window translucent" else "Window opaque")
     }
 
     private fun openFullscreen() {
@@ -630,7 +630,7 @@ class FloatingVmService : Service() {
                         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     )
                 }
-                Toast.makeText(context, "请先授予悬浮窗权限", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, "Please grant overlay permission first", Toast.LENGTH_LONG).show()
                 return
             }
             val intent = Intent(context, FloatingVmService::class.java)
@@ -640,7 +640,7 @@ class FloatingVmService : Service() {
             // crash of the calling screen.
             runCatching { ContextCompat.startForegroundService(context, intent) }
                 .onFailure {
-                    Toast.makeText(context, "无法启动悬浮窗服务", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Unable to start floating window service", Toast.LENGTH_SHORT).show()
                 }
         }
     }

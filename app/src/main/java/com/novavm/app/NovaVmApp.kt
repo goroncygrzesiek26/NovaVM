@@ -45,22 +45,24 @@ class NovaVmApp : Application() {
     val romRepository: RomRepository by lazy { RomRepository(storageRoot) }
 
     /**
-     * QEMU 运行时组件（`runtime/bin` + `runtime/firmware`）的安装与导入。
+     * Installation and import manager for QEMU runtime components
+     * (`runtime/bin` + `runtime/firmware`).
      *
-     * 根目录就是应用私有目录：[rootDir]/runtime/bin/qemu-system-aarch64 与
-     * [rootDir]/runtime/firmware/edk2-aarch64-code.fd，导入后的绝对路径会由
-     * [VmInstanceManager] 直接用作启动命令的首个参数。
+     * Rooted in the app's private files directory:
+     * `[rootDir]/runtime/bin/qemu-system-aarch64` and
+     * `[rootDir]/runtime/firmware/edk2-aarch64-code.fd`. The imported absolute
+     * path is used directly by [VmInstanceManager] as the first launch argument.
      */
     val runtimeSetupManager: RuntimeSetupManager by lazy { RuntimeSetupManager(filesDir) }
 
-    /** 开源镜像目录下载器：断点续传、进度广播、完成后自动登记进镜像库。 */
+    /** Open-source ROM catalog downloader with resume, progress updates, and auto-registration. */
     val romDownloader: RomDownloader by lazy { RomDownloader() }
 
     /**
-     * QMP / HMP 控制台桥接。
+     * QMP / HMP console bridge.
      *
-     * [QmpTerminalController] 是无状态单例，这里只提供一个统一入口，让
-     * ViewModel 与界面不必各自持有引用。
+     * [QmpTerminalController] is a stateless singleton; this property provides a
+     * single entry point so ViewModels and UI screens do not hold separate references.
      */
     val qmpTerminalController: QmpTerminalController get() = QmpTerminalController
 

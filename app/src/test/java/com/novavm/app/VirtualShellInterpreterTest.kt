@@ -20,10 +20,10 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
 /**
- * [VirtualShellInterpreter] 的 JVM 单元测试。
+ * JVM unit tests for [VirtualShellInterpreter].
  *
- * 该解释器刻意不依赖 Android 框架类，因此这些用例无需 Robolectric / 设备即可
- * 直接跑在 Gradle 的 `test` 任务里。
+ * The interpreter intentionally has no Android framework dependencies, so these cases run
+ * directly in Gradle's `test` task without Robolectric or a device.
  */
 class VirtualShellInterpreterTest {
 
@@ -37,7 +37,7 @@ class VirtualShellInterpreterTest {
         rootEnabled: Boolean = false,
         ramMb: Int = 4096
     ): VmProfile = VmProfile.create(
-        name = "Pixel 8 Pro 沙盒",
+        name = "Pixel 8 Pro Sandbox",
         architecture = architecture,
         hardware = VmHardwareConfig(ramMb = ramMb),
         deviceSpoof = DevicePresets.pixel8Pro.copy(
@@ -56,7 +56,7 @@ class VirtualShellInterpreterTest {
             gaid = "0f8c1b7e-6d5a-4a3b-9c22-1d2e3f405162",
             serialNumber = "R58M12ABCDEF",
             phoneNumber = "13800138000",
-            carrierName = "中国移动",
+            carrierName = "China Mobile",
             mccMnc = "46000",
             wifiSsid = "CMCC-7F2A",
             wifiBssid = "02:11:22:33:44:55",
@@ -182,8 +182,8 @@ class VirtualShellInterpreterTest {
     @Test
     fun `gps prints the configured virtual fix`() {
         val output = sh("gps")
-        assertTrue(output.contains("虚拟定位：已开启"))
-        assertTrue(output.contains("上海 · 陆家嘴"))
+        assertTrue(output.contains("Virtual GPS: Enabled"))
+        assertTrue(output.contains("Shanghai · Lujiazui"))
         assertTrue(output.contains("31.239700"))
         assertTrue(output.contains("121.499800"))
         assertTrue(output.contains("STATIC"))
@@ -218,9 +218,9 @@ class VirtualShellInterpreterTest {
         )
         val output = sh("battery", profile().copy(sensors = sensors))
         assertTrue(output.contains("42%"))
-        assertTrue(output.contains("充电中"))
+        assertTrue(output.contains("Charging"))
         assertTrue(output.contains("30.5°C"))
-        assertTrue(output.contains("已启用虚拟电量"))
+        assertTrue(output.contains("Virtual battery enabled"))
     }
 
     @Test
@@ -228,7 +228,7 @@ class VirtualShellInterpreterTest {
         val sensors = VirtualSensorConfig(batteryOverrideEnabled = false, batteryLevel = 12)
         val output = sh("battery", profile().copy(sensors = sensors))
         assertTrue(output.contains("100%"))
-        assertTrue(output.contains("未启用"))
+        assertTrue(output.contains("Disabled"))
     }
 
     // ------------------------------------------------------------- ls
@@ -271,7 +271,7 @@ class VirtualShellInterpreterTest {
     fun `ls reports an unmounted directory when no shared dir is provided`() {
         val output = sh("ls")
         assertTrue(output.contains("/mnt/novavm_share"))
-        assertTrue(output.contains("未挂载"))
+        assertTrue(output.contains("not mounted"))
     }
 
     // ------------------------------------------------------------- misc
@@ -284,13 +284,13 @@ class VirtualShellInterpreterTest {
     @Test
     fun `unknown command prints the shell not-found message`() {
         val output = sh("foobar")
-        assertEquals("sh: foobar: 未找到命令（输入 help 查看可用指令）", output)
+        assertEquals("sh: foobar: command not found (type help to list available commands)", output)
     }
 
     @Test
     fun `unknown command keeps only the command name in the error`() {
         val output = sh("definitely-not-a-command --flag")
         assertTrue(output.startsWith("sh: definitely-not-a-command:"))
-        assertTrue(output.contains("未找到命令"))
+        assertTrue(output.contains("command not found"))
     }
 }

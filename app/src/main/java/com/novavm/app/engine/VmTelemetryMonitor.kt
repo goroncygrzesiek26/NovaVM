@@ -48,13 +48,13 @@ data class VmStorageStats(
     /** True when the disk image lives outside the VM directory. */
     val diskImageIsExternal: Boolean get() = diskImageBytes > vmDirBytes
 
-    /** Lines for the VM detail "存储" card. */
+    /** Lines for the VM detail "Storage" card. */
     fun summaryLines(): List<String> = listOf(
-        "虚拟机目录：${VmTelemetryMonitor.formatBytes(vmDirBytes)}",
-        "磁盘镜像：${VmTelemetryMonitor.formatBytes(diskImageBytes)}",
-        "共享目录：${VmTelemetryMonitor.formatBytes(sharedDirBytes)}",
-        "模块目录：${VmTelemetryMonitor.formatBytes(modulesDirBytes)}",
-        "快照数量：$snapshotCount"
+        "VM Directory: ${VmTelemetryMonitor.formatBytes(vmDirBytes)}",
+        "Disk Image: ${VmTelemetryMonitor.formatBytes(diskImageBytes)}",
+        "Shared Folder: ${VmTelemetryMonitor.formatBytes(sharedDirBytes)}",
+        "Modules Folder: ${VmTelemetryMonitor.formatBytes(modulesDirBytes)}",
+        "Snapshots: $snapshotCount"
     )
 }
 
@@ -85,8 +85,8 @@ data class HostMemoryStats(
         }
 
     fun summaryLines(): List<String> = listOf(
-        "JVM 内存：$jvmUsedMb MB / $jvmMaxMb MB（$jvmUsagePercent%）",
-        "可用存储：$freeDiskMb MB / $totalDiskMb MB（剩余 $freeDiskPercent%）"
+        "JVM Memory: $jvmUsedMb MB / $jvmMaxMb MB ($jvmUsagePercent%)",
+        "Available Storage: $freeDiskMb MB / $totalDiskMb MB ($freeDiskPercent% free)"
     )
 }
 

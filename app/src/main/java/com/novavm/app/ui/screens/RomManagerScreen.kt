@@ -89,11 +89,11 @@ import com.novavm.app.ui.components.SectionTitle
 import com.novavm.app.ui.components.formatBytes
 import com.novavm.app.ui.theme.NovaPalette
 
-/** 分类筛选芯片的固定顺序（第一项表示「不限」）。 */
-private val CATEGORY_FILTERS = listOf("全部", "安卓", "轻量 Linux", "开发与安全")
+/** Fixed order of category filter chips (first item means "All"). */
+private val CATEGORY_FILTERS = listOf("All", "Android", "Lightweight Linux", "Dev & Security")
 
-/** 架构筛选芯片（第一项表示「不限」）。 */
-private val ARCHITECTURE_FILTERS = listOf("全部架构", "ARM64", "x86_64")
+/** Architecture filter chips (first item means "All"). */
+private val ARCHITECTURE_FILTERS = listOf("All Arch", "ARM64", "x86_64")
 
 @Composable
 fun RomManagerScreen(
@@ -103,12 +103,12 @@ fun RomManagerScreen(
     var pendingArch by remember { mutableStateOf<VmArchitecture?>(null) }
     var showArchDialog by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<ImportedRom?>(null) }
-    // 「导入 QEMU 二进制」先选目标文件名，再拉起 SAF；两个状态必须分开保存，
-    // 否则 Activity 重建后文件名会跟着 URI 一起丢失。
+    // "Import QEMU Binary" picks the target filename before launching SAF; keep both
+    // states separate so the filename is not lost alongside the URI on recreation.
     var pendingBinaryName by remember { mutableStateOf<String?>(null) }
     var showBinaryDialog by remember { mutableStateOf(false) }
 
-    // 镜像市场筛选状态：搜索词 + 分类 + 架构。
+    // Catalog filter state: search query + category + architecture.
     var searchQuery by remember { mutableStateOf("") }
     var categoryFilter by remember { mutableStateOf(CATEGORY_FILTERS.first()) }
     var archFilter by remember { mutableStateOf(ARCHITECTURE_FILTERS.first()) }
@@ -159,13 +159,13 @@ fun RomManagerScreen(
         item {
             Column {
                 Text(
-                    text = "镜像库",
+                    text = "ROM Library",
                     color = NovaPalette.TextPrimary,
                     fontSize = 24.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "// .qcow2 / .img / .iso 本地镜像 · QEMU 运行时 · 开源镜像市场",
+                    text = "// .qcow2 / .img / .iso Local Images · QEMU Runtime · Open-Source ROM Catalog",
                     color = NovaPalette.TextMuted,
                     fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace
@@ -173,11 +173,11 @@ fun RomManagerScreen(
             }
         }
 
-        // ------------------------------------------------ QEMU 运行时与固件
+        // ------------------------------------------------ QEMU runtime & firmware
         item {
             SectionTitle(
-                title = "QEMU 运行时与固件",
-                subtitle = "UEFI 固件与两个 QEMU 组件全部就位后，新建的虚拟机才能真的启动"
+                title = "QEMU Runtime & Firmware",
+                subtitle = "Install UEFI firmware and QEMU binaries so newly created VMs can boot"
             )
         }
 
@@ -213,15 +213,15 @@ fun RomManagerScreen(
             ) {
                 Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("导入本地镜像 (SAF)", fontWeight = FontWeight.SemiBold)
+                Text("Import Local Image (SAF)", fontWeight = FontWeight.SemiBold)
             }
         }
 
-        // ------------------------------------------------------ 已导入本地 ROM
+        // ------------------------------------------------------ imported local ROMs
         item {
             SectionTitle(
-                title = "本地镜像",
-                subtitle = "${state.importedRoms.size} 个文件 · 存放于私有沙箱"
+                title = "Local Images",
+                subtitle = "${state.importedRoms.size} file(s) · Stored in private sandbox"
             )
         }
 
@@ -233,10 +233,10 @@ fun RomManagerScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(Modifier.padding(18.dp)) {
-                        Text("尚未导入镜像", color = NovaPalette.TextPrimary, fontSize = 14.sp)
+                        Text("No Images Imported", color = NovaPalette.TextPrimary, fontSize = 14.sp)
                         Text(
-                            "支持 Android-x86、AOSP GSI 与 Linux 云镜像；也可以创建空磁盘虚拟机，" +
-                                "或直接从下方镜像市场下载。下载完成后可一键建机。",
+                            "Supports Android-x86, AOSP GSI, and Linux cloud images. You can also create an empty-disk VM " +
+                                "or download from the catalog below, then create a VM in one tap.",
                             color = NovaPalette.TextMuted,
                             fontSize = 12.sp,
                             modifier = Modifier.padding(top = 4.dp)
@@ -255,11 +255,11 @@ fun RomManagerScreen(
             }
         }
 
-        // ---------------------------------------------------- 开源镜像市场
+        // ---------------------------------------------------- open-source ROM catalog
         item {
             SectionTitle(
-                title = "开源镜像市场",
-                subtitle = "${state.romCatalog.size} 款直链镜像 · 官方发布渠道 · 支持断点续传"
+                title = "Open-Source ROM Catalog",
+                subtitle = "${state.romCatalog.size} direct-download images · Official releases · Resumable"
             )
         }
 
@@ -276,8 +276,8 @@ fun RomManagerScreen(
 
         item {
             Text(
-                text = "共 ${visibleCatalog.size} 款镜像 · 已下载运行时 $runtimeInstalled 个" +
-                    if (anyRuntimeDownloading) " · 运行时下载进行中" else "",
+                text = "${visibleCatalog.size} image(s) · $runtimeInstalled completed download(s)" +
+                    if (anyRuntimeDownloading) " · Download in progress" else "",
                 color = NovaPalette.TextMuted,
                 fontSize = 10.sp,
                 fontFamily = FontFamily.Monospace
@@ -292,9 +292,9 @@ fun RomManagerScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(Modifier.padding(18.dp)) {
-                        Text("没有匹配的镜像", color = NovaPalette.TextPrimary, fontSize = 14.sp)
+                        Text("No Matching Images", color = NovaPalette.TextPrimary, fontSize = 14.sp)
                         Text(
-                            "试试清空搜索词，或把分类 / 架构筛选切回「全部」。",
+                            "Try clearing the search query or resetting category / architecture filters to \"All\".",
                             color = NovaPalette.TextMuted,
                             fontSize = 12.sp,
                             modifier = Modifier.padding(top = 4.dp)
@@ -317,8 +317,8 @@ fun RomManagerScreen(
     if (showArchDialog) {
         AlertDialog(
             onDismissRequest = { showArchDialog = false },
-            title = { Text("选择镜像架构") },
-            text = { Text("请选择与镜像匹配的客户机架构，创建虚拟机时将按此架构生成 QEMU 参数。") },
+            title = { Text("Select Image Architecture") },
+            text = { Text("Choose the guest architecture matching this image; QEMU arguments will be generated accordingly.") },
             confirmButton = {
                 TextButton(onClick = {
                     showArchDialog = false
@@ -340,12 +340,12 @@ fun RomManagerScreen(
     if (showBinaryDialog) {
         AlertDialog(
             onDismissRequest = { showBinaryDialog = false },
-            title = { Text("选择要导入的运行时文件") },
+            title = { Text("Select Runtime File to Import") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        text = "QEMU 程序必须是有效的 ELF 可执行文件；导入后写入 runtime/bin，" +
-                            "并自动补齐可执行权限。",
+                        text = "QEMU binaries must be valid ELF executables; imported files are placed in runtime/bin " +
+                            "with executable permissions set automatically.",
                         color = NovaPalette.TextMuted,
                         fontSize = 11.sp
                     )
@@ -370,7 +370,7 @@ fun RomManagerScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showBinaryDialog = false }) { Text("取消") }
+                TextButton(onClick = { showBinaryDialog = false }) { Text("Cancel") }
             },
             containerColor = NovaPalette.SurfaceElevated
         )
@@ -379,23 +379,23 @@ fun RomManagerScreen(
     deleteTarget?.let { rom ->
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
-            title = { Text("删除镜像 ${rom.displayName}？") },
-            text = { Text("将从私有镜像目录中删除该文件，已引用它的虚拟机需要重新选择镜像。") },
+            title = { Text("Delete image ${rom.displayName}?") },
+            text = { Text("This deletes the file from the private ROM directory. VMs referencing it will need to pick another image.") },
             confirmButton = {
                 TextButton(onClick = {
                     vm.deleteRom(rom.id)
                     deleteTarget = null
-                }) { Text("删除", color = NovaPalette.Coral) }
+                }) { Text("Delete", color = NovaPalette.Coral) }
             },
             dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) { Text("取消") }
+                TextButton(onClick = { deleteTarget = null }) { Text("Cancel") }
             },
             containerColor = NovaPalette.SurfaceElevated
         )
     }
 }
 
-// ------------------------------------------------------------ 运行时环境卡片
+// ------------------------------------------------------------ runtime environment card
 
 @Composable
 private fun RuntimeEnvironmentCard(
@@ -431,14 +431,14 @@ private fun RuntimeEnvironmentCard(
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "QEMU 运行时环境",
+                    text = "QEMU Runtime Environment",
                     color = NovaPalette.TextPrimary,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f)
                 )
                 NovaTag(
-                    text = if (status.isReady) "已就绪" else "待配置",
+                    text = if (status.isReady) "Ready" else "Setup Needed",
                     color = if (status.isReady) NovaPalette.Emerald else NovaPalette.Amber
                 )
             }
@@ -452,27 +452,27 @@ private fun RuntimeEnvironmentCard(
                 RuntimePill("qemu-system-aarch64", status.qemuAarch64Path)
                 RuntimePill("qemu-system-x86_64", status.qemuX86_64Path)
                 RuntimePill("qemu-img", status.qemuImgPath)
-                RuntimePill("UEFI 固件", status.uefiArm64Path)
+                RuntimePill("UEFI Firmware", status.uefiArm64Path)
             }
 
             Text(
-                text = "运行时总占用 ${VmTelemetryMonitor.formatBytes(status.totalRuntimeBytes)} · " +
-                    "存放于私有目录 runtime/bin 与 runtime/firmware",
+                text = "Runtime size ${VmTelemetryMonitor.formatBytes(status.totalRuntimeBytes)} · " +
+                    "Stored in private runtime/bin & runtime/firmware",
                 color = NovaPalette.TextMuted,
                 fontSize = 10.sp,
                 fontFamily = FontFamily.Monospace
             )
 
-            // ------------------------------------------------ 在线下载列表
+            // ------------------------------------------------ online download list
             Text(
-                text = "在线下载运行时 / UEFI 固件",
+                text = "Download Runtime / UEFI Firmware",
                 color = NovaPalette.TextPrimary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(top = 2.dp)
             )
             Text(
-                text = "直连官方发布源，下载完成后自动安装并补齐可执行权限。",
+                text = "Direct from official release sources; auto-installed with executable permissions.",
                 color = NovaPalette.TextMuted,
                 fontSize = 10.sp
             )
@@ -486,7 +486,7 @@ private fun RuntimeEnvironmentCard(
                 )
             }
 
-            // ------------------------------------------------ 扫描 / Termux 指引
+            // ------------------------------------------------ scan / Termux guide
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = onScanLocal,
@@ -502,7 +502,7 @@ private fun RuntimeEnvironmentCard(
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = if (busy) "扫描中…" else "自动扫描本机 QEMU",
+                        text = if (busy) "Scanning…" else "Scan Local QEMU",
                         color = NovaPalette.Emerald,
                         fontSize = 11.sp
                     )
@@ -520,7 +520,7 @@ private fun RuntimeEnvironmentCard(
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = if (termuxGuideVisible) "收起 Termux 指引" else "Termux 获取命令",
+                        text = if (termuxGuideVisible) "Hide Termux Guide" else "Termux Commands",
                         color = NovaPalette.Violet,
                         fontSize = 11.sp
                     )
@@ -553,7 +553,7 @@ private fun RuntimeEnvironmentCard(
             ) {
                 Icon(Icons.Default.FolderZip, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("导入运行时包 (.zip)", fontSize = 12.sp)
+                Text("Import Runtime Archive (.zip)", fontSize = 12.sp)
             }
 
             OutlinedButton(
@@ -568,12 +568,12 @@ private fun RuntimeEnvironmentCard(
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(Modifier.width(6.dp))
-                Text("导入 QEMU 二进制", color = NovaPalette.Violet, fontSize = 12.sp)
+                Text("Import QEMU Binary", color = NovaPalette.Violet, fontSize = 12.sp)
             }
 
             Text(
-                text = "提示：把 qemu-system-aarch64 / qemu-system-x86_64 / qemu-img 与 " +
-                    "${RuntimeSetupManager.UEFI_AARCH64} 放进 zip 的任意子目录即可，其余内容会被忽略。",
+                text = "Tip: Place qemu-system-aarch64 / qemu-system-x86_64 / qemu-img and " +
+                    "${RuntimeSetupManager.UEFI_AARCH64} anywhere inside a .zip archive; other files are ignored.",
                 color = NovaPalette.TextMuted,
                 fontSize = 10.sp
             )
@@ -581,7 +581,7 @@ private fun RuntimeEnvironmentCard(
     }
 }
 
-/** 运行时目录里的一条可下载项：说明 + 进度条 + 下载 / 取消。 */
+/** A downloadable item in the runtime catalog: details + progress bar + download / cancel. */
 @Composable
 private fun RuntimePackageRow(
     item: RuntimePackageItem,
@@ -623,7 +623,7 @@ private fun RuntimePackageRow(
         )
         DownloadControl(
             download = download,
-            startLabel = "下载",
+            startLabel = "Download",
             onStartDownload = onDownload,
             onCancelDownload = onCancel,
             browserUrl = item.downloadUrl
@@ -631,7 +631,7 @@ private fun RuntimePackageRow(
     }
 }
 
-/** 「Termux 获取命令」可折叠指引，附一键复制按钮。 */
+/** Collapsible "Termux Commands" guide with one-tap copy button. */
 @Composable
 private fun TermuxGuideCard(onCopy: () -> Unit) {
     Column(
@@ -644,7 +644,7 @@ private fun TermuxGuideCard(onCopy: () -> Unit) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = "Termux 获取 QEMU 二进制",
+                text = "Get QEMU Binaries via Termux",
                 color = NovaPalette.TextPrimary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -658,7 +658,7 @@ private fun TermuxGuideCard(onCopy: () -> Unit) {
                     modifier = Modifier.size(14.dp)
                 )
                 Spacer(Modifier.width(4.dp))
-                Text("复制", color = NovaPalette.Violet, fontSize = 11.sp)
+                Text("Copy", color = NovaPalette.Violet, fontSize = 11.sp)
             }
         }
         Text(
@@ -668,7 +668,7 @@ private fun TermuxGuideCard(onCopy: () -> Unit) {
             fontFamily = FontFamily.Monospace
         )
         Text(
-            text = "复制后粘到 Termux 执行，回到本页点「自动扫描本机 QEMU」即可完成导入。",
+            text = "Paste and run in Termux, then return here and tap \"Scan Local QEMU\" to import.",
             color = NovaPalette.TextMuted,
             fontSize = 9.sp,
             modifier = Modifier.padding(top = 6.dp)
@@ -695,7 +695,7 @@ private fun RuntimePill(name: String, path: String?) {
             maxLines = 1
         )
         Text(
-            text = if (ready) "已就绪" else "未导入",
+            text = if (ready) "Ready" else "Missing",
             color = accent,
             fontSize = 9.sp,
             fontWeight = FontWeight.Medium
@@ -703,7 +703,7 @@ private fun RuntimePill(name: String, path: String?) {
     }
 }
 
-// ------------------------------------------------------------------- 本地镜像
+// ------------------------------------------------------------------- local images
 
 @Composable
 private fun RomRow(
@@ -777,7 +777,7 @@ private fun RomRow(
                     }
                     if (probe != null && probe.isQcow2) {
                         Text(
-                            text = "qcow2 v${probe.version} · 虚拟容量 ${formatBytes(probe.virtualSizeBytes)}",
+                            text = "qcow2 v${probe.version} · Virtual size ${formatBytes(probe.virtualSizeBytes)}",
                             color = NovaPalette.TextMuted,
                             fontSize = 10.sp,
                             fontFamily = FontFamily.Monospace,
@@ -788,7 +788,7 @@ private fun RomRow(
                 IconButton(onClick = onDelete) {
                     Icon(
                         imageVector = Icons.Default.Delete,
-                        contentDescription = "删除镜像",
+                        contentDescription = "Delete image",
                         tint = NovaPalette.Coral,
                         modifier = Modifier.size(18.dp)
                     )
@@ -809,13 +809,13 @@ private fun RomRow(
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(Modifier.width(6.dp))
-                Text("一键建机", color = NovaPalette.Emerald, fontSize = 12.sp)
+                Text("Quick Create VM", color = NovaPalette.Emerald, fontSize = 12.sp)
             }
         }
     }
 }
 
-// ----------------------------------------------------------------- 市场筛选栏
+// ----------------------------------------------------------------- catalog filter bar
 
 @Composable
 private fun CatalogFilterBar(
@@ -831,7 +831,7 @@ private fun CatalogFilterBar(
             value = query,
             onValueChange = onQueryChange,
             singleLine = true,
-            label = { Text("搜索镜像名称 / 描述 / 标签", fontSize = 11.sp) },
+            label = { Text("Search name / description / tags", fontSize = 11.sp) },
             leadingIcon = {
                 Icon(
                     Icons.Default.Search,
@@ -878,7 +878,7 @@ private fun CatalogFilterBar(
     }
 }
 
-/** 通用筛选芯片：自定义外观，与 Nova 配色保持一致。 */
+/** Reusable filter chip styled to match the Nova palette. */
 @Composable
 private fun NovaChip(
     label: String,
@@ -910,7 +910,7 @@ private fun NovaChip(
     }
 }
 
-// ------------------------------------------------------------------- 目录卡片
+// ------------------------------------------------------------------- catalog card
 
 @Composable
 private fun CatalogCard(
@@ -973,7 +973,7 @@ private fun CatalogCard(
             )
 
             Text(
-                text = "文件：${item.fileName.ifBlank { "（由链接推断）" }} · 约 ${item.approxSizeMb} MB",
+                text = "File: ${item.fileName.ifBlank { "(inferred from URL)" }} · ~${item.approxSizeMb} MB",
                 color = NovaPalette.TextMuted,
                 fontSize = 10.sp,
                 fontFamily = FontFamily.Monospace,
@@ -987,19 +987,19 @@ private fun CatalogCard(
             ) {
                 NovaTag(item.license, NovaPalette.TextMuted)
                 if (item.requiresKvm) {
-                    NovaTag("需 KVM", NovaPalette.Amber)
+                    NovaTag("Requires KVM", NovaPalette.Amber)
                 }
                 if (item.mirrorUrl.isNotBlank()) {
-                    NovaTag("含备用镜像", NovaPalette.Emerald)
+                    NovaTag("Mirror Available", NovaPalette.Emerald)
                 }
                 if (item.extraMirrors.isNotEmpty()) {
-                    NovaTag("${item.extraMirrors.size} 条备用直链", NovaPalette.Emerald)
+                    NovaTag("${item.extraMirrors.size} Extra Mirrors", NovaPalette.Emerald)
                 }
             }
 
             DownloadControl(
                 download = download,
-                startLabel = "下载",
+                startLabel = "Download",
                 onStartDownload = onStartDownload,
                 onCancelDownload = onCancelDownload,
                 browserUrl = item.downloadUrl
@@ -1009,10 +1009,10 @@ private fun CatalogCard(
 }
 
 /**
- * 「下载」/「取消」/「重试」按钮 + 实时进度条 + 速度与已下载 / 总字节。
+ * Download / Cancel / Retry button + live progress bar + speed and byte counters.
  *
- * [browserUrl] 非空时，每一行按钮右侧都会多一个紧凑的「浏览器」入口：把直链交给
- * 系统浏览器，绕开「App 内网络被墙 / 镜像对 UA 回 403」这类 App 内无解的情况。
+ * When [browserUrl] is non-empty, a compact "Browser" button is placed alongside so
+ * the user can open the direct link in the system browser if the in-app client is blocked.
  */
 @Composable
 private fun DownloadControl(
@@ -1026,7 +1026,7 @@ private fun DownloadControl(
     val totalLabel = if (download != null && download.totalBytes > 0L) {
         RomDownloader.formatBytes(download.totalBytes)
     } else {
-        "未知"
+        "Unknown"
     }
     val browser = browserUrl?.trim().orEmpty()
 
@@ -1068,7 +1068,7 @@ private fun DownloadControl(
                     trackColor = NovaPalette.SurfaceMuted
                 )
                 Text(
-                    text = "保存为 ${download.fileName} · 当前速度 " +
+                    text = "Saving as ${download.fileName} · Speed " +
                         RomDownloader.formatSpeed(download.speedBytesPerSec),
                     color = NovaPalette.TextMuted,
                     fontSize = 9.sp,
@@ -1084,7 +1084,7 @@ private fun DownloadControl(
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("取消", color = NovaPalette.Coral, fontSize = 12.sp)
+                        Text("Cancel", color = NovaPalette.Coral, fontSize = 12.sp)
                     }
                     if (browser.isNotEmpty()) BrowserButton(url = browser)
                 }
@@ -1092,7 +1092,7 @@ private fun DownloadControl(
 
             status == DownloadStatus.COMPLETED -> {
                 Text(
-                    text = "已完成：${download.fileName} · " +
+                    text = "Completed: ${download.fileName} · " +
                         RomDownloader.formatBytes(download.downloadedBytes),
                     color = NovaPalette.Emerald,
                     fontSize = 11.sp,
@@ -1101,7 +1101,7 @@ private fun DownloadControl(
                 Text(
                     text = download.errorMessage
                         ?: download.savedPath
-                        ?: "已自动登记到本地镜像库",
+                        ?: "Registered in local ROM library",
                     color = NovaPalette.TextMuted,
                     fontSize = 9.sp,
                     fontFamily = FontFamily.Monospace,
@@ -1109,18 +1109,18 @@ private fun DownloadControl(
                 )
             }
 
-            // 失败必须把 errorMessage 原样摊开：这是用户唯一能判断「是域名不通、
-            // 镜像 403、返回 HTML 还是装不上」的信息，藏在日志里等于没有。
+            // Always surface errorMessage verbatim so the user can tell whether the
+            // failure was a DNS error, HTTP 403, HTML interstitial, or install issue.
             status == DownloadStatus.FAILED -> {
                 Text(
-                    text = "下载失败",
+                    text = "Download Failed",
                     color = NovaPalette.Coral,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
                     text = download.errorMessage
-                        ?: "未知原因；可点「重试」，或点右侧「浏览器」直接打开直链。",
+                        ?: "Unknown error; tap \"Retry\" or open the link in \"Browser\".",
                     color = NovaPalette.Coral,
                     fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
@@ -1132,7 +1132,7 @@ private fun DownloadControl(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     DownloadButton(
-                        label = "重试",
+                        label = "Retry",
                         onClick = onStartDownload,
                         modifier = Modifier.weight(1f)
                     )
@@ -1142,7 +1142,7 @@ private fun DownloadControl(
 
             else -> {
                 Text(
-                    text = download.errorMessage ?: "已取消下载",
+                    text = download.errorMessage ?: "Download cancelled",
                     color = NovaPalette.TextMuted,
                     fontSize = 11.sp
                 )
@@ -1152,7 +1152,7 @@ private fun DownloadControl(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     DownloadButton(
-                        label = "重试",
+                        label = "Retry",
                         onClick = onStartDownload,
                         modifier = Modifier.weight(1f)
                     )
@@ -1185,11 +1185,10 @@ private fun DownloadButton(
 }
 
 /**
- * 紧凑的「浏览器」按钮：一键把直链丢给系统浏览器。
+ * Compact "Browser" fallback button that hands a direct URL to the system browser.
  *
- * 存在的意义是兜底——镜像站按 UA / 地域 / 运营商挑请求时，App 内的
- * `HttpURLConnection` 可能永远 403 或被劫持，而用户手机上的浏览器能下得动。
- * 拉起失败（极简 ROM 里没有浏览器）就静默忽略，不打断下载流程。
+ * Useful when a mirror rejects in-app `HttpURLConnection` requests by User-Agent or
+ * region. Silently ignored if the device has no browser installed.
  */
 @Composable
 private fun BrowserButton(url: String, modifier: Modifier = Modifier) {
@@ -1218,7 +1217,7 @@ private fun BrowserButton(url: String, modifier: Modifier = Modifier) {
         )
         Spacer(Modifier.width(4.dp))
         Text(
-            text = "浏览器",
+            text = "Browser",
             color = NovaPalette.Cyan,
             fontSize = 11.sp,
             fontWeight = FontWeight.Medium
@@ -1228,17 +1227,17 @@ private fun BrowserButton(url: String, modifier: Modifier = Modifier) {
 
 // ------------------------------------------------------------------- helpers
 
-/** 标签配色：推荐、镜像源、体积、GMS 各有固定色，方便一眼扫读。 */
+/** Tag accent color mapping for quick visual scanning. */
 private fun tagAccent(tag: String): Color = when {
-    tag.contains("推荐") -> NovaPalette.Emerald
-    tag.contains("清华") || tag.contains("镜像") -> NovaPalette.Cyan
+    tag.contains("Recommended") -> NovaPalette.Emerald
+    tag.contains("Mirror") || tag.contains("CDN") -> NovaPalette.Cyan
     tag.contains("MB") -> NovaPalette.Amber
     tag.contains("GMS") -> NovaPalette.Violet
     tag.contains("ARM64") || tag.contains("Android") -> NovaPalette.Cyan
     else -> NovaPalette.TextSecondary
 }
 
-/** 搜索词命中名称 / 描述 / 标签（大小写不敏感）。 */
+/** Case-insensitive match against name, version, description, and tags. */
 private fun matchesQuery(item: RomCatalogItem, query: String): Boolean {
     val keyword = query.trim()
     if (keyword.isEmpty()) return true
@@ -1254,7 +1253,7 @@ private fun matchesQuery(item: RomCatalogItem, query: String): Boolean {
     return haystack.contains(keyword, ignoreCase = true)
 }
 
-/** 分类 + 架构 + 搜索词三重过滤。 */
+/** Filters catalog entries by category, architecture, and search query. */
 private fun filterCatalog(
     catalog: List<RomCatalogItem>,
     query: String,

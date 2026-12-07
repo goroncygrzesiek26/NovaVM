@@ -45,12 +45,12 @@ class HardwareInputMapperTest {
 
     @Test
     fun `maps bmp unicode through the 0x01000000 offset range`() {
-        // '中' is U+4E2D inside the BMP -> Unicode keysym 0x01004E2D.
+        // U+4E2D (CJK ideograph) is inside the BMP -> Unicode keysym 0x01004E2D.
         assertEquals(0x01000000 or 0x4E2D, HardwareInputMapper.charToKeysym('\u4E2D'))
         assertEquals(0x01004E2D, HardwareInputMapper.charToKeysym('\u4E2D'))
         // 'é' is U+00E9: above ASCII, still BMP.
         assertEquals(0x010000E9, HardwareInputMapper.charToKeysym('\u00E9'))
-        // CJK punctuation '，' U+FF0C.
+        // Fullwidth comma U+FF0C.
         assertEquals(0x0100FF0C, HardwareInputMapper.charToKeysym('\uFF0C'))
         assertEquals(
             HardwareInputMapper.KEYSYM_UNICODE_BASE or 0x4E2D,

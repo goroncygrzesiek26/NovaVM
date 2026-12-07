@@ -83,10 +83,10 @@ import kotlin.math.sin
 /** What a tap on the map does. */
 enum class MapInteractionMode(val label: String) {
     /** Tap teleports the mock fix to the tapped coordinate. */
-    PICK("选点定位"),
+    PICK("Pick Pin"),
 
     /** Tap appends a route waypoint at the tapped coordinate. */
-    ROUTE("规划路径")
+    ROUTE("Plan Route")
 }
 
 /** A single cached slippy tile identity. */
@@ -669,7 +669,7 @@ fun InteractiveGeoMap(
             MapSquareButton("-") {
                 camera.zoom = MapProjection.clampZoom(camera.zoom - 1.0)
             }
-            MapSquareButton("定位") {
+            MapSquareButton("LOC") {
                 camera.recenter(centerLat, centerLon)
             }
         }
@@ -684,13 +684,13 @@ fun InteractiveGeoMap(
                 .padding(horizontal = 7.dp, vertical = 5.dp)
         ) {
             Text(
-                text = "纬度 ${formatLatLon(camera.latitude)} / 经度 ${formatLatLon(camera.longitude)}",
+                text = "Lat ${formatLatLon(camera.latitude)} / Lon ${formatLatLon(camera.longitude)}",
                 color = NovaPalette.Cyan,
                 fontSize = 8.sp,
                 fontFamily = FontFamily.Monospace
             )
             Text(
-                text = "缩放级别 ${String.format(Locale.US, "%.1f", camera.zoom)} · ${tileSource.label}",
+                text = "Zoom ${String.format(Locale.US, "%.1f", camera.zoom)} · ${tileSource.label}",
                 color = NovaPalette.TextMuted,
                 fontSize = 8.sp,
                 fontFamily = FontFamily.Monospace

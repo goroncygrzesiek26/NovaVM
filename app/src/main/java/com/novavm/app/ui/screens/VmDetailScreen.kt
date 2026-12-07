@@ -123,13 +123,13 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private val detailTabs = listOf(
-    "硬件配置",
-    "设备伪装",
-    "虚拟定位",
-    "Root 与 Xposed",
-    "VMOS 增强",
-    "快照与日志",
-    "终端与端口"
+    "Hardware",
+    "Device Spoof",
+    "Location",
+    "Root & Xposed",
+    "VMOS Extras",
+    "Snapshots & Logs",
+    "Terminal & Ports"
 )
 
 @Composable
@@ -152,11 +152,11 @@ fun VmDetailScreen(
             IconButton(onClick = onBack) {
                 Icon(
                     Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "返回",
+                    contentDescription = "Back",
                     tint = NovaPalette.TextPrimary
                 )
             }
-            Text("虚拟机不存在或已被删除", color = NovaPalette.TextSecondary)
+            Text("VM does not exist or has been deleted", color = NovaPalette.TextSecondary)
         }
         return
     }
@@ -184,7 +184,7 @@ fun VmDetailScreen(
             IconButton(onClick = onBack) {
                 Icon(
                     Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "返回",
+                    contentDescription = "Back",
                     tint = NovaPalette.TextPrimary
                 )
             }
@@ -220,14 +220,14 @@ fun VmDetailScreen(
                 } else {
                     Icons.Default.PlayArrow
                 },
-                label = if (status == VmStatus.RUNNING || status == VmStatus.PAUSED) "停止" else "启动",
+                label = if (status == VmStatus.RUNNING || status == VmStatus.PAUSED) "Stop" else "Start",
                 accent = if (status == VmStatus.RUNNING) NovaPalette.Coral else NovaPalette.Emerald,
                 onClick = { vm.toggleRunning(profile.id) }
             )
-            ActionChip(Icons.Default.OpenInFull, "全屏显示", NovaPalette.Cyan) {
+            ActionChip(Icons.Default.OpenInFull, "Fullscreen", NovaPalette.Cyan) {
                 onOpenDisplay(profile.id)
             }
-            ActionChip(Icons.Default.PictureInPictureAlt, "悬浮窗", NovaPalette.Violet) {
+            ActionChip(Icons.Default.PictureInPictureAlt, "Floating", NovaPalette.Violet) {
                 onOpenFloating(profile.id)
             }
         }
@@ -289,20 +289,20 @@ private fun HardwareTab(profile: VmProfile, vm: NovaVmViewModel) {
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
-        DetailFormCard("硬件参数") {
-            DetailSlider("CPU 核心", "$cpu 核", cpu.toFloat(), 1f..8f, 6) {
+        DetailFormCard("Hardware Parameters") {
+            DetailSlider("CPU Cores", "$cpu cores", cpu.toFloat(), 1f..8f, 6) {
                 cpu = it.roundToInt().coerceIn(1, 8)
             }
-            DetailSlider("内存", "$ram MB", ram.toFloat(), 1024f..8192f, 0) {
+            DetailSlider("Memory", "$ram MB", ram.toFloat(), 1024f..8192f, 0) {
                 ram = (it / 256f).roundToInt() * 256
             }
-            DetailSlider("磁盘", "$disk GB", disk.toFloat(), 4f..64f, 59) {
+            DetailSlider("Disk", "$disk GB", disk.toFloat(), 4f..64f, 59) {
                 disk = it.roundToInt().coerceIn(4, 64)
             }
             DetailSlider("DPI", dpi.toString(), dpi.toFloat(), 160f..480f, 15) {
                 dpi = ((it / 20f).roundToInt() * 20).coerceIn(160, 480)
             }
-            Text("分辨率", color = NovaPalette.TextSecondary, fontSize = 12.sp)
+            Text("Resolution", color = NovaPalette.TextSecondary, fontSize = 12.sp)
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -320,7 +320,7 @@ private fun HardwareTab(profile: VmProfile, vm: NovaVmViewModel) {
                 }
             }
             Spacer(Modifier.height(8.dp))
-            Text("刷新率", color = NovaPalette.TextSecondary, fontSize = 12.sp)
+            Text("Refresh Rate", color = NovaPalette.TextSecondary, fontSize = 12.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(30, 60, 90, 120).forEach { rate ->
                     FilterChip(
@@ -332,7 +332,7 @@ private fun HardwareTab(profile: VmProfile, vm: NovaVmViewModel) {
                 }
             }
             Spacer(Modifier.height(8.dp))
-            Text("GPU 模式", color = NovaPalette.TextSecondary, fontSize = 12.sp)
+            Text("GPU Mode", color = NovaPalette.TextSecondary, fontSize = 12.sp)
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 GpuMode.entries.forEach { mode ->
                     FilterChip(
@@ -370,7 +370,7 @@ private fun HardwareTab(profile: VmProfile, vm: NovaVmViewModel) {
         ) {
             Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
-            Text("保存硬件配置")
+            Text("Save Hardware Config")
         }
         Spacer(Modifier.height(40.dp))
     }
@@ -378,7 +378,7 @@ private fun HardwareTab(profile: VmProfile, vm: NovaVmViewModel) {
 
 @Composable
 private fun SpoofTab(profile: VmProfile, vm: NovaVmViewModel) {
-    // 一键新机 / 随机指纹 / 预设切换 all rewrite `profile.deviceSpoof` externally;
+    // One-key new device / randomize / preset switch all rewrite `profile.deviceSpoof` externally;
     // keying on the value keeps the identity fields in step with what is on disk.
     val saved = profile.deviceSpoof
     var enabled by remember(profile.id, saved) { mutableStateOf(saved.enabled) }
@@ -413,8 +413,8 @@ private fun SpoofTab(profile: VmProfile, vm: NovaVmViewModel) {
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
-        DetailFormCard("伪装开关与预设") {
-            DetailToggle("启用设备伪装", enabled) { enabled = it }
+        DetailFormCard("Spoofing & Presets") {
+            DetailToggle("Enable Device Spoofing", enabled) { enabled = it }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -445,22 +445,22 @@ private fun SpoofTab(profile: VmProfile, vm: NovaVmViewModel) {
                     modifier = Modifier.size(15.dp)
                 )
                 Spacer(Modifier.width(6.dp))
-                Text("随机设备指纹", color = NovaPalette.Amber, fontSize = 12.sp)
+                Text("Randomize Fingerprint", color = NovaPalette.Amber, fontSize = 12.sp)
             }
         }
         Spacer(Modifier.height(14.dp))
-        DetailFormCard("身份字段") {
-            DetailTextField("品牌 (brand)", brand) { brand = it }
-            DetailTextField("厂商 (manufacturer)", manufacturer) { manufacturer = it }
-            DetailTextField("型号 (model)", model) { model = it }
-            DetailTextField("设备代号 (device)", device) { device = it }
-            DetailTextField("主板 (board)", board) { board = it }
+        DetailFormCard("Identity Fields") {
+            DetailTextField("Brand", brand) { brand = it }
+            DetailTextField("Manufacturer", manufacturer) { manufacturer = it }
+            DetailTextField("Model", model) { model = it }
+            DetailTextField("Device", device) { device = it }
+            DetailTextField("Board", board) { board = it }
             DetailTextField("IMEI", imei) { imei = it }
             DetailTextField("Android ID", androidId) { androidId = it }
-            DetailTextField("WiFi MAC", wifiMac) { wifiMac = it }
-            DetailTextField("构建指纹 (Build Fingerprint)", fingerprint) { fingerprint = it }
+            DetailTextField("Wi-Fi MAC", wifiMac) { wifiMac = it }
+            DetailTextField("Build Fingerprint", fingerprint) { fingerprint = it }
             Text(
-                text = "字段将写入 novavm_boot.sh 的 resetprop 指令并同步到 QEMU SMBIOS。",
+                text = "Fields are written as resetprop commands in novavm_boot.sh and synced to QEMU SMBIOS.",
                 color = NovaPalette.TextMuted,
                 fontSize = 10.sp
             )
@@ -494,15 +494,15 @@ private fun SpoofTab(profile: VmProfile, vm: NovaVmViewModel) {
         ) {
             Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
-            Text("保存设备伪装")
+            Text("Save Device Spoof")
         }
 
         Spacer(Modifier.height(14.dp))
-        DetailFormCard("一键新机") {
+        DetailFormCard("One-Key New Device") {
             Text(
-                text = "同时重置设备指纹（IMEI / Android ID / Wi-Fi MAC）与 SIM 及网络指纹" +
-                    "（IMSI / ICCID / GAID / 序列号 / 运营商 / BSSID / 蓝牙 MAC），" +
-                    "并重新生成客户机引导脚本。",
+                text = "Resets both device IDs (IMEI / Android ID / Wi-Fi MAC) and SIM/network identity " +
+                    "(IMSI / ICCID / GAID / Serial / Carrier / BSSID / Bluetooth MAC), " +
+                    "and regenerates guest boot scripts.",
                 color = NovaPalette.TextMuted,
                 fontSize = 10.sp
             )
@@ -517,28 +517,28 @@ private fun SpoofTab(profile: VmProfile, vm: NovaVmViewModel) {
             ) {
                 Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("一键新机（重置全部设备/SIM/网络指纹）", fontSize = 12.sp)
+                Text("One-Key New Device (Reset All IDs)", fontSize = 12.sp)
             }
         }
 
         Spacer(Modifier.height(14.dp))
-        DetailFormCard("扩展设备指纹") {
+        DetailFormCard("Extended Device Identity") {
             IdentityRow("IMSI", profile.extendedIdentity.imsi)
             IdentityRow("ICCID", profile.extendedIdentity.iccid)
             IdentityRow("GAID", profile.extendedIdentity.gaid)
-            IdentityRow("序列号", profile.extendedIdentity.serialNumber)
+            IdentityRow("Serial", profile.extendedIdentity.serialNumber)
             IdentityRow(
-                label = "运营商",
+                label = "Carrier",
                 value = listOf(profile.extendedIdentity.carrierName, profile.extendedIdentity.mccMnc)
                     .filter { it.isNotBlank() }
                     .joinToString(" · ")
             )
-            IdentityRow("手机号", profile.extendedIdentity.phoneNumber)
+            IdentityRow("Phone", profile.extendedIdentity.phoneNumber)
             IdentityRow("Wi-Fi SSID", profile.extendedIdentity.wifiSsid)
             IdentityRow("Wi-Fi BSSID", profile.extendedIdentity.wifiBssid)
-            IdentityRow("蓝牙 MAC", profile.extendedIdentity.bluetoothMac)
+            IdentityRow("Bluetooth MAC", profile.extendedIdentity.bluetoothMac)
             Text(
-                text = "以上字段写入 shared/novavm_vmos_ext.sh，随每次启动同步到客户机。",
+                text = "Written to shared/novavm_vmos_ext.sh and synced to the guest on each boot.",
                 color = NovaPalette.TextMuted,
                 fontSize = 10.sp
             )
@@ -599,10 +599,10 @@ private fun RootTab(profile: VmProfile, state: NovaUiState, vm: NovaVmViewModel)
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
-        DetailFormCard("权限开关") {
+        DetailFormCard("Permissions") {
             DetailToggle("Root (Magisk / su)", rootEnabled) { rootEnabled = it }
             DetailToggle("Xposed / LSPosed", xposedEnabled) { xposedEnabled = it }
-            DetailToggle("SELinux 宽容模式 (Permissive)", selinux) { selinux = it }
+            DetailToggle("SELinux Permissive Mode", selinux) { selinux = it }
             DetailToggle("MagiskHide", magiskHide) { magiskHide = it }
             Button(
                 onClick = {
@@ -626,23 +626,23 @@ private fun RootTab(profile: VmProfile, state: NovaUiState, vm: NovaVmViewModel)
             ) {
                 Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("保存 Root / Xposed 配置")
+                Text("Save Root / Xposed Config")
             }
         }
 
         Spacer(Modifier.height(14.dp))
-        DetailFormCard("Google 服务框架（GMS / MicroG）") {
-            DetailToggle("GMS 总开关", gmsEnabled) { gmsEnabled = it }
-            DetailToggle("MicroG 轻量模式", microGMode) { microGMode = it }
-            DetailToggle("Play 商店", playStore) { playStore = it }
+        DetailFormCard("Google Mobile Services (GMS / MicroG)") {
+            DetailToggle("Enable GMS", gmsEnabled) { gmsEnabled = it }
+            DetailToggle("MicroG Lightweight Mode", microGMode) { microGMode = it }
+            DetailToggle("Play Store", playStore) { playStore = it }
             Text(
-                text = "Zygisk DenyList（${denyList.size} 个包名）",
+                text = "Zygisk DenyList (${denyList.size} package(s))",
                 color = NovaPalette.TextSecondary,
                 fontSize = 11.sp
             )
             if (denyList.isEmpty()) {
                 Text(
-                    text = "DenyList 为空：客户机不隐藏任何包名。",
+                    text = "DenyList is empty: no packages are hidden in the guest.",
                     color = NovaPalette.TextMuted,
                     fontSize = 10.sp
                 )
@@ -665,7 +665,7 @@ private fun RootTab(profile: VmProfile, state: NovaUiState, vm: NovaVmViewModel)
                         ) {
                             Icon(
                                 Icons.Default.Delete,
-                                contentDescription = "移除 $packageName",
+                                contentDescription = "Remove $packageName",
                                 tint = NovaPalette.Coral,
                                 modifier = Modifier.size(14.dp)
                             )
@@ -681,7 +681,7 @@ private fun RootTab(profile: VmProfile, state: NovaUiState, vm: NovaVmViewModel)
                 OutlinedTextField(
                     value = newDenyPackage,
                     onValueChange = { newDenyPackage = it.trim() },
-                    label = { Text("添加包名", fontSize = 11.sp) },
+                    label = { Text("Add package name", fontSize = 11.sp) },
                     singleLine = true,
                     textStyle = androidx.compose.ui.text.TextStyle(
                         fontSize = 12.sp,
@@ -698,7 +698,7 @@ private fun RootTab(profile: VmProfile, state: NovaUiState, vm: NovaVmViewModel)
                         }
                     },
                     shape = RoundedCornerShape(10.dp)
-                ) { Text("添加", fontSize = 11.sp) }
+                ) { Text("Add", fontSize = 11.sp) }
             }
             Button(
                 onClick = {
@@ -721,15 +721,15 @@ private fun RootTab(profile: VmProfile, state: NovaUiState, vm: NovaVmViewModel)
             ) {
                 Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("保存 GMS 配置", fontSize = 12.sp)
+                Text("Save GMS Config", fontSize = 12.sp)
             }
         }
 
         Spacer(Modifier.height(14.dp))
-        DetailFormCard("已暂存模块 (${state.modules.size})") {
+        DetailFormCard("Staged Modules (${state.modules.size})") {
             if (state.modules.isEmpty()) {
                 Text(
-                    text = "尚未导入 Magisk / LSPosed 模块。",
+                    text = "No Magisk / LSPosed modules imported yet.",
                     color = NovaPalette.TextMuted,
                     fontSize = 12.sp
                 )
@@ -751,7 +751,7 @@ private fun RootTab(profile: VmProfile, state: NovaUiState, vm: NovaVmViewModel)
                         IconButton(onClick = { vm.removeModule(profile.id, module) }) {
                             Icon(
                                 Icons.Default.Delete,
-                                contentDescription = "移除模块",
+                                contentDescription = "Remove module",
                                 tint = NovaPalette.Coral,
                                 modifier = Modifier.size(16.dp)
                             )
@@ -765,14 +765,14 @@ private fun RootTab(profile: VmProfile, state: NovaUiState, vm: NovaVmViewModel)
             ) {
                 Icon(Icons.Default.Upload, contentDescription = null, modifier = Modifier.size(15.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("导入模块 (.zip / .apk)", fontSize = 12.sp)
+                Text("Import Module (.zip / .apk)", fontSize = 12.sp)
             }
         }
 
         Spacer(Modifier.height(14.dp))
-        DetailFormCard("novavm_boot.sh 预览") {
+        DetailFormCard("novavm_boot.sh Preview") {
             Text(
-                text = state.bootScriptPreview.ifBlank { "# 保存 Root 配置后生成" },
+                text = state.bootScriptPreview.ifBlank { "# Generated after saving Root config" },
                 color = NovaPalette.Emerald,
                 fontSize = 9.sp,
                 fontFamily = FontFamily.Monospace,
@@ -812,7 +812,7 @@ private fun VmosTab(profile: VmProfile, vm: NovaVmViewModel) {
         val validLength = pin.length in
             NovaVmViewModel.PRIVACY_PIN_MIN_LENGTH..NovaVmViewModel.PRIVACY_PIN_MAX_LENGTH
         if (!validLength || pin.any { !it.isDigit() }) {
-            pinError = "请输入 4-6 位数字密码"
+            pinError = "Enter a 4-6 digit PIN"
             return
         }
         pinError = null
@@ -826,8 +826,8 @@ private fun VmosTab(profile: VmProfile, vm: NovaVmViewModel) {
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
-        DetailFormCard("息屏挂机与后台保活") {
-            DetailToggle("息屏挂机（屏幕关闭后继续运行）", keepAlive.screenOffKeepAlive) { checked ->
+        DetailFormCard("Screen-Off Keep-Alive") {
+            DetailToggle("Keep running when screen is off", keepAlive.screenOffKeepAlive) { checked ->
                 keepAlive = keepAlive.copy(screenOffKeepAlive = checked)
                 vm.updateKeepAlive(profile.id, keepAlive.copy(screenOffKeepAlive = checked))
             }
@@ -835,17 +835,17 @@ private fun VmosTab(profile: VmProfile, vm: NovaVmViewModel) {
                 onClick = {
                     val intent = KeepAliveService.requestIgnoreBatteryOptimizationsIntent(context)
                     if (intent == null) {
-                        Toast.makeText(context, "已在电池优化白名单内", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "Already excluded from battery optimization", Toast.LENGTH_SHORT).show()
                     } else {
                         context.startActivity(intent)
                     }
                 },
                 shape = RoundedCornerShape(10.dp)
-            ) { Text("申请忽略电池优化", fontSize = 11.sp) }
-            DetailToggle("剪切板同步（shared/clipboard.txt）", keepAlive.clipboardSyncEnabled) {
+            ) { Text("Ignore Battery Optimizations", fontSize = 11.sp) }
+            DetailToggle("Clipboard Sync (shared/clipboard.txt)", keepAlive.clipboardSyncEnabled) {
                 keepAlive = keepAlive.copy(clipboardSyncEnabled = it)
             }
-            DetailToggle("默认横屏锁定", keepAlive.landscapeLocked) {
+            DetailToggle("Lock Landscape by Default", keepAlive.landscapeLocked) {
                 keepAlive = keepAlive.copy(landscapeLocked = it)
             }
             Button(
@@ -859,46 +859,46 @@ private fun VmosTab(profile: VmProfile, vm: NovaVmViewModel) {
             ) {
                 Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("保存挂机设置", fontSize = 12.sp)
+                Text("Save Keep-Alive Settings", fontSize = 12.sp)
             }
         }
 
         Spacer(Modifier.height(14.dp))
-        DetailFormCard("虚拟传感器与电量模拟") {
-            DetailToggle("自定义电量", sensors.batteryOverrideEnabled) {
+        DetailFormCard("Virtual Sensors & Battery") {
+            DetailToggle("Custom Battery Level", sensors.batteryOverrideEnabled) {
                 sensors = sensors.copy(batteryOverrideEnabled = it)
             }
             DetailSlider(
-                label = "电量",
+                label = "Battery Level",
                 valueText = "${sensors.batteryLevel}%",
                 value = sensors.batteryLevel.toFloat(),
                 range = 5f..100f,
                 steps = 18
             ) { sensors = sensors.copy(batteryLevel = it.roundToInt().coerceIn(5, 100)) }
-            DetailToggle("充电状态", sensors.batteryCharging) {
+            DetailToggle("Charging", sensors.batteryCharging) {
                 sensors = sensors.copy(batteryCharging = it)
             }
             DetailSlider(
-                label = "电池温度",
-                valueText = String.format(Locale.US, "%.1f ℃", sensors.batteryTempC),
+                label = "Battery Temp",
+                valueText = String.format(Locale.US, "%.1f °C", sensors.batteryTempC),
                 value = sensors.batteryTempC.coerceIn(20f, 45f),
                 range = 20f..45f,
                 steps = 24
             ) { sensors = sensors.copy(batteryTempC = (it * 10f).roundToInt() / 10f) }
-            DetailToggle("虚拟步数", sensors.stepCounterEnabled) {
+            DetailToggle("Virtual Step Counter", sensors.stepCounterEnabled) {
                 sensors = sensors.copy(stepCounterEnabled = it)
             }
             DetailSlider(
-                label = "每日步数",
-                valueText = "${sensors.dailySteps} 步",
+                label = "Daily Steps",
+                valueText = "${sensors.dailySteps} steps",
                 value = sensors.dailySteps.toFloat(),
                 range = 0f..30000f,
                 steps = 29
             ) { sensors = sensors.copy(dailySteps = (it / 1000f).roundToInt() * 1000) }
-            DetailToggle("虚拟摄像头", sensors.virtualCameraEnabled) {
+            DetailToggle("Virtual Camera", sensors.virtualCameraEnabled) {
                 sensors = sensors.copy(virtualCameraEnabled = it)
             }
-            DetailToggle("虚拟麦克风", sensors.virtualMicEnabled) {
+            DetailToggle("Virtual Microphone", sensors.virtualMicEnabled) {
                 sensors = sensors.copy(virtualMicEnabled = it)
             }
             Button(
@@ -912,21 +912,21 @@ private fun VmosTab(profile: VmProfile, vm: NovaVmViewModel) {
             ) {
                 Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("保存传感器配置", fontSize = 12.sp)
+                Text("Save Sensor Config", fontSize = 12.sp)
             }
         }
 
         Spacer(Modifier.height(14.dp))
-        DetailFormCard("虚拟机隐私锁") {
+        DetailFormCard("VM Privacy Lock") {
             if (profile.privacyLock.enabled) {
                 Text(
-                    text = "隐私锁已开启：打开 / 启动 / 编辑该虚拟机前需要输入 4-6 位数字密码。",
+                    text = "Privacy lock enabled: a 4-6 digit PIN is required to open, start, or edit this VM.",
                     color = NovaPalette.Emerald,
                     fontSize = 11.sp
                 )
             } else {
                 Text(
-                    text = "尚未启用隐私锁。设置密码后，打开 / 启动 / 编辑该虚拟机需要先解锁。",
+                    text = "Privacy lock disabled. Set a PIN to protect opening, starting, and editing this VM.",
                     color = NovaPalette.TextMuted,
                     fontSize = 11.sp
                 )
@@ -937,7 +937,7 @@ private fun VmosTab(profile: VmProfile, vm: NovaVmViewModel) {
                     pinInput = input.filter { it.isDigit() }.take(6)
                     pinError = null
                 },
-                label = { Text(if (profile.privacyLock.enabled) "新密码" else "隐私密码") },
+                label = { Text(if (profile.privacyLock.enabled) "New PIN" else "Privacy PIN") },
                 singleLine = true,
                 isError = pinError != null,
                 visualTransformation = PasswordVisualTransformation(),
@@ -958,7 +958,7 @@ private fun VmosTab(profile: VmProfile, vm: NovaVmViewModel) {
                     modifier = Modifier.weight(1f)
                 ) {
                     Text(
-                        text = if (profile.privacyLock.enabled) "修改密码" else "设置隐私密码",
+                        text = if (profile.privacyLock.enabled) "Change PIN" else "Set Privacy PIN",
                         fontSize = 12.sp
                     )
                 }
@@ -968,17 +968,17 @@ private fun VmosTab(profile: VmProfile, vm: NovaVmViewModel) {
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("关闭隐私锁", color = NovaPalette.Coral, fontSize = 12.sp)
+                        Text("Disable Lock", color = NovaPalette.Coral, fontSize = 12.sp)
                     }
                 }
             }
         }
 
         Spacer(Modifier.height(14.dp))
-        DetailFormCard("整机备份导出") {
+        DetailFormCard("Full VM Backup Export") {
             Text(
-                text = "导出 profile.json + shared/ + modules/ 为 .nvmbak 压缩包；" +
-                    "磁盘镜像体积过大，不包含在备份内。",
+                text = "Exports profile.json + shared/ + modules/ as a .nvmbak archive; " +
+                    "large disk images are excluded.",
                 color = NovaPalette.TextMuted,
                 fontSize = 10.sp
             )
@@ -996,7 +996,7 @@ private fun VmosTab(profile: VmProfile, vm: NovaVmViewModel) {
             ) {
                 Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("导出 .nvmbak 备份包", fontSize = 12.sp)
+                Text("Export .nvmbak Backup", fontSize = 12.sp)
             }
         }
         Spacer(Modifier.height(40.dp))
@@ -1015,7 +1015,7 @@ private fun SnapshotLogTab(profile: VmProfile, state: NovaUiState, vm: NovaVmVie
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
-        DetailFormCard("快照 (${profile.snapshots.size})") {
+        DetailFormCard("Snapshots (${profile.snapshots.size})") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = { showCreate = true },
@@ -1023,7 +1023,7 @@ private fun SnapshotLogTab(profile: VmProfile, state: NovaUiState, vm: NovaVmVie
                 ) {
                     Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(15.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("创建快照", fontSize = 12.sp)
+                    Text("Create Snapshot", fontSize = 12.sp)
                 }
                 OutlinedButton(
                     onClick = { vm.refreshConsole(profile.id) },
@@ -1031,12 +1031,12 @@ private fun SnapshotLogTab(profile: VmProfile, state: NovaUiState, vm: NovaVmVie
                 ) {
                     Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("刷新日志", fontSize = 12.sp)
+                    Text("Refresh Logs", fontSize = 12.sp)
                 }
             }
             if (profile.snapshots.isEmpty()) {
                 Text(
-                    text = "暂无快照。建议在启动前创建基线快照。",
+                    text = "No snapshots yet. Create a baseline snapshot before booting.",
                     color = NovaPalette.TextMuted,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(top = 8.dp)
@@ -1065,7 +1065,7 @@ private fun SnapshotLogTab(profile: VmProfile, state: NovaUiState, vm: NovaVmVie
                         IconButton(onClick = { vm.restoreSnapshot(profile.id, snapshot.id) }) {
                             Icon(
                                 Icons.Default.Restore,
-                                contentDescription = "恢复",
+                                contentDescription = "Restore",
                                 tint = NovaPalette.Cyan,
                                 modifier = Modifier.size(17.dp)
                             )
@@ -1073,7 +1073,7 @@ private fun SnapshotLogTab(profile: VmProfile, state: NovaUiState, vm: NovaVmVie
                         IconButton(onClick = { vm.deleteSnapshot(profile.id, snapshot.id) }) {
                             Icon(
                                 Icons.Default.Delete,
-                                contentDescription = "删除",
+                                contentDescription = "Delete",
                                 tint = NovaPalette.Coral,
                                 modifier = Modifier.size(17.dp)
                             )
@@ -1084,10 +1084,10 @@ private fun SnapshotLogTab(profile: VmProfile, state: NovaUiState, vm: NovaVmVie
         }
 
         Spacer(Modifier.height(14.dp))
-        DetailFormCard("控制台日志 (${log.size})") {
+        DetailFormCard("Console Log (${log.size})") {
             if (log.isEmpty()) {
                 Text(
-                    text = "启动虚拟机后将在此显示实时控制台输出。",
+                    text = "Live console output will appear here once the VM starts.",
                     color = NovaPalette.TextMuted,
                     fontSize = 12.sp
                 )
@@ -1121,12 +1121,12 @@ private fun SnapshotLogTab(profile: VmProfile, state: NovaUiState, vm: NovaVmVie
     if (showCreate) {
         AlertDialog(
             onDismissRequest = { showCreate = false },
-            title = { Text("创建快照") },
+            title = { Text("Create Snapshot") },
             text = {
                 OutlinedTextField(
                     value = snapshotName,
                     onValueChange = { snapshotName = it },
-                    label = { Text("快照名称") },
+                    label = { Text("Snapshot Name") },
                     singleLine = true
                 )
             },
@@ -1134,19 +1134,19 @@ private fun SnapshotLogTab(profile: VmProfile, state: NovaUiState, vm: NovaVmVie
                 TextButton(onClick = {
                     showCreate = false
                     vm.createSnapshot(profile.id, snapshotName)
-                }) { Text("创建", color = NovaPalette.Cyan) }
+                }) { Text("Create", color = NovaPalette.Cyan) }
             },
             dismissButton = {
-                TextButton(onClick = { showCreate = false }) { Text("取消") }
+                TextButton(onClick = { showCreate = false }) { Text("Cancel") }
             },
             containerColor = NovaPalette.SurfaceElevated
         )
     }
 }
 
-// --------------------------------------------------------------- 终端与端口
+// --------------------------------------------------------------- terminal & ports
 
-/** 终端面板一次渲染的最大行数（更早的历史仍保留在 ViewModel 中）。 */
+/** Max lines rendered at once in the terminal card (older entries remain in the ViewModel). */
 private const val QMP_VISIBLE_LINES = 30
 
 @Composable
@@ -1180,22 +1180,22 @@ private fun TerminalPortTab(profile: VmProfile, vm: NovaVmViewModel) {
 
 @Composable
 private fun StorageTelemetryCard(stats: VmStorageStats?, onRefresh: () -> Unit) {
-    DetailFormCard("存储遥测") {
+    DetailFormCard("Storage Telemetry") {
         if (stats == null) {
             Text(
-                text = "正在统计虚拟机目录…",
+                text = "Scanning VM directory…",
                 color = NovaPalette.TextMuted,
                 fontSize = 12.sp
             )
         } else {
-            TelemetryRow("虚拟机目录总大小", VmTelemetryMonitor.formatBytes(stats.vmDirBytes))
-            TelemetryRow("磁盘镜像大小", VmTelemetryMonitor.formatBytes(stats.diskImageBytes))
-            TelemetryRow("共享目录大小", VmTelemetryMonitor.formatBytes(stats.sharedDirBytes))
-            TelemetryRow("模块目录大小", VmTelemetryMonitor.formatBytes(stats.modulesDirBytes))
-            TelemetryRow("快照数量", "${stats.snapshotCount} 个")
+            TelemetryRow("VM Directory Total", VmTelemetryMonitor.formatBytes(stats.vmDirBytes))
+            TelemetryRow("Disk Image Size", VmTelemetryMonitor.formatBytes(stats.diskImageBytes))
+            TelemetryRow("Shared Folder Size", VmTelemetryMonitor.formatBytes(stats.sharedDirBytes))
+            TelemetryRow("Modules Folder Size", VmTelemetryMonitor.formatBytes(stats.modulesDirBytes))
+            TelemetryRow("Snapshots", "${stats.snapshotCount}")
             if (stats.diskImageIsExternal) {
                 Text(
-                    text = "磁盘镜像位于虚拟机目录之外，镜像体积不计入目录总量。",
+                    text = "Disk image resides outside the VM directory and is not counted in directory total.",
                     color = NovaPalette.TextMuted,
                     fontSize = 10.sp
                 )
@@ -1209,7 +1209,7 @@ private fun StorageTelemetryCard(stats: VmStorageStats?, onRefresh: () -> Unit) 
                 modifier = Modifier.size(15.dp)
             )
             Spacer(Modifier.width(6.dp))
-            Text("刷新", color = NovaPalette.Cyan, fontSize = 12.sp)
+            Text("Refresh", color = NovaPalette.Cyan, fontSize = 12.sp)
         }
     }
 }
@@ -1245,15 +1245,15 @@ private fun PortForwardCard(profile: VmProfile, vm: NovaVmViewModel) {
 
     val rules = profile.portForwards
 
-    DetailFormCard("自定义端口转发（${rules.size} 条）") {
+    DetailFormCard("Custom Port Forwarding (${rules.size})") {
         Text(
-            text = "规则只绑定 127.0.0.1，不会把端口暴露到局域网；宿主机端口需 ≥ " +
-                "${PortForwardRule.MIN_HOST_PORT}（更低为系统保留）。修改后下次启动生效。",
+            text = "Rules bind to 127.0.0.1 only and are never exposed to the LAN; host port must be ≥ " +
+                "${PortForwardRule.MIN_HOST_PORT} (lower ports are reserved). Changes take effect on next boot.",
             color = NovaPalette.TextMuted,
             fontSize = 10.sp
         )
 
-        Text("预设快捷添加", color = NovaPalette.TextSecondary, fontSize = 12.sp)
+        Text("Quick Presets", color = NovaPalette.TextSecondary, fontSize = 12.sp)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1274,8 +1274,8 @@ private fun PortForwardCard(profile: VmProfile, vm: NovaVmViewModel) {
             }
         }
 
-        Text("自定义规则", color = NovaPalette.TextSecondary, fontSize = 12.sp)
-        DetailTextField("标签（例如 SSH 调试）", label) { label = it }
+        Text("Custom Rule", color = NovaPalette.TextSecondary, fontSize = 12.sp)
+        DetailTextField("Label (e.g. SSH Debug)", label) { label = it }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ForwardProtocol.entries.forEach { entry ->
                 FilterChip(
@@ -1286,10 +1286,10 @@ private fun PortForwardCard(profile: VmProfile, vm: NovaVmViewModel) {
                 )
             }
         }
-        DetailTextField("宿主机端口（≥1024）", hostPort) {
+        DetailTextField("Host Port (≥1024)", hostPort) {
             hostPort = it.filter(Char::isDigit).take(5)
         }
-        DetailTextField("虚拟机端口", guestPort) {
+        DetailTextField("Guest Port", guestPort) {
             guestPort = it.filter(Char::isDigit).take(5)
         }
         Button(
@@ -1297,7 +1297,7 @@ private fun PortForwardCard(profile: VmProfile, vm: NovaVmViewModel) {
                 val host = hostPort.toIntOrNull()
                 val guest = guestPort.toIntOrNull()
                 if (host == null || guest == null) {
-                    Toast.makeText(context, "请填写宿主机端口与虚拟机端口", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Please enter both host and guest ports", Toast.LENGTH_SHORT).show()
                     return@Button
                 }
                 vm.addPortForward(
@@ -1323,12 +1323,12 @@ private fun PortForwardCard(profile: VmProfile, vm: NovaVmViewModel) {
         ) {
             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
-            Text("添加转发规则", fontSize = 12.sp)
+            Text("Add Forward Rule", fontSize = 12.sp)
         }
 
         if (rules.isEmpty()) {
             Text(
-                text = "尚未添加端口转发规则；新增的规则会立即写入 profile，并在下次启动时进入 QEMU 的 hostfwd 参数。",
+                text = "No port-forwarding rules yet. Added rules are saved to the profile and passed as QEMU hostfwd arguments on next boot.",
                 color = NovaPalette.TextMuted,
                 fontSize = 10.sp
             )
@@ -1369,7 +1369,7 @@ private fun PortForwardCard(profile: VmProfile, vm: NovaVmViewModel) {
                     IconButton(onClick = { vm.removePortForward(profile.id, rule.id) }) {
                         Icon(
                             imageVector = Icons.Default.Delete,
-                            contentDescription = "删除规则",
+                            contentDescription = "Delete rule",
                             tint = NovaPalette.Coral,
                             modifier = Modifier.size(16.dp)
                         )
@@ -1396,14 +1396,14 @@ private fun QmpConsoleCard(
         }
     }
 
-    DetailFormCard("QMP 监控终端") {
+    DetailFormCard("QMP Monitor Console") {
         Text(
-            text = "指令以 human-monitor-command 形式下发；虚拟机未运行时切换为离线控制台，只回显将要发送的内容。",
+            text = "Commands are sent via human-monitor-command; while the VM is stopped, offline mode echoes what would be sent.",
             color = NovaPalette.TextMuted,
             fontSize = 10.sp
         )
 
-        Text("快捷指令", color = NovaPalette.TextSecondary, fontSize = 12.sp)
+        Text("Quick Commands", color = NovaPalette.TextSecondary, fontSize = 12.sp)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1425,7 +1425,7 @@ private fun QmpConsoleCard(
             OutlinedTextField(
                 value = command,
                 onValueChange = { command = it },
-                label = { Text("HMP 指令（例如 info block）", fontSize = 11.sp) },
+                label = { Text("HMP command (e.g. info block)", fontSize = 11.sp) },
                 singleLine = true,
                 textStyle = androidx.compose.ui.text.TextStyle(
                     fontSize = 12.sp,
@@ -1434,18 +1434,18 @@ private fun QmpConsoleCard(
                 modifier = Modifier.weight(1f)
             )
             OutlinedButton(onClick = submit, shape = RoundedCornerShape(10.dp)) {
-                Text("执行", color = NovaPalette.Cyan, fontSize = 12.sp)
+                Text("Run", color = NovaPalette.Cyan, fontSize = 12.sp)
             }
         }
 
         Text(
-            text = "终端历史（${history.size} 条）",
+            text = "Console History (${history.size})",
             color = NovaPalette.TextSecondary,
             fontSize = 12.sp
         )
         if (history.isEmpty()) {
             Text(
-                text = "尚无指令记录；启动虚拟机后这里会显示真实 QEMU 输出。",
+                text = "No commands yet; live QEMU output will appear here once the VM is running.",
                 color = NovaPalette.TextMuted,
                 fontSize = 10.sp
             )
@@ -1542,8 +1542,8 @@ private fun VirtualLocationTab(profile: VmProfile, state: NovaUiState, vm: NovaV
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
-        DetailFormCard("虚拟定位总控") {
-            DetailToggle("启用虚拟定位", enabled) { checked ->
+        DetailFormCard("Virtual Location Control") {
+            DetailToggle("Enable Virtual Location", enabled) { checked ->
                 enabled = checked
                 vm.updateVirtualLocation(profile.id, draft().copy(enabled = checked))
             }
@@ -1553,17 +1553,17 @@ private fun VirtualLocationTab(profile: VmProfile, state: NovaUiState, vm: NovaV
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 NovaTag(
-                    text = if (enabled) "GPS 已开启" else "GPS 已关闭",
+                    text = if (enabled) "GPS On" else "GPS Off",
                     color = if (enabled) NovaPalette.Emerald else NovaPalette.TextMuted
                 )
                 NovaTag(modeLabel(mode), NovaPalette.Cyan)
-                NovaTag(if (jitter) "抖动 ±2m" else "固定坐标", NovaPalette.Violet)
+                NovaTag(if (jitter) "Jitter ±2m" else "Fixed Coords", NovaPalette.Violet)
                 NovaTag("NMEA 0183", NovaPalette.Amber)
             }
             Text(
-                text = "${presetName.ifBlank { "自定义坐标" }} · " +
+                text = "${presetName.ifBlank { "Custom Coordinates" }} · " +
                     "${formatCoordinate(config.latitude)}, ${formatCoordinate(config.longitude)} · " +
-                    "海拔 ${String.format(Locale.US, "%.1f", config.altitude)}m",
+                    "Alt ${String.format(Locale.US, "%.1f", config.altitude)}m",
                 color = NovaPalette.TextSecondary,
                 fontSize = 11.sp,
                 fontFamily = FontFamily.Monospace
@@ -1590,7 +1590,7 @@ private fun VirtualLocationTab(profile: VmProfile, state: NovaUiState, vm: NovaV
             onTileSourceChange = { tileSource = it },
             onPickLocation = { point ->
                 enabled = true
-                presetName = "地图选点定位"
+                presetName = "Map Pin"
                 latText = formatCoordinate(point.latitude)
                 lonText = formatCoordinate(point.longitude)
                 vm.pickMapLocation(profile.id, point)
@@ -1601,8 +1601,8 @@ private fun VirtualLocationTab(profile: VmProfile, state: NovaUiState, vm: NovaV
             }
         )
         Text(
-            text = "「选点定位」轻点地图立即传送；「规划路径」逐点添加途经点，" +
-                "支持双指缩放、拖动平移与离线网格。",
+            text = "\"Pick Pin\": tap map to teleport immediately; \"Plan Route\": tap to add waypoints. " +
+                "Supports pinch zoom, pan, and offline grid.",
             color = NovaPalette.TextMuted,
             fontSize = 10.sp,
             modifier = Modifier.padding(top = 8.dp)
@@ -1634,7 +1634,7 @@ private fun VirtualLocationTab(profile: VmProfile, state: NovaUiState, vm: NovaV
         )
 
         Spacer(Modifier.height(14.dp))
-        DetailFormCard("城市预设 · 一键传送") {
+        DetailFormCard("City Presets · One-Tap Teleport") {
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1667,14 +1667,14 @@ private fun VirtualLocationTab(profile: VmProfile, state: NovaUiState, vm: NovaV
         }
 
         Spacer(Modifier.height(14.dp))
-        DetailFormCard("坐标与信号参数") {
-            DetailTextField("纬度 (latitude)", latText) { latText = it }
-            DetailTextField("经度 (longitude)", lonText) { lonText = it }
-            DetailTextField("海拔 (altitude m)", altText) { altText = it }
-            DetailTextField("精度 (accuracy m)", accuracyText) { accuracyText = it }
-            DetailTextField("速度 (speed m/s)", speedText) { speedText = it }
-            DetailToggle("随机微抖动 (±2m)", jitter) { jitter = it }
-            Text("模式", color = NovaPalette.TextSecondary, fontSize = 12.sp)
+        DetailFormCard("Coordinates & Signal") {
+            DetailTextField("Latitude", latText) { latText = it }
+            DetailTextField("Longitude", lonText) { lonText = it }
+            DetailTextField("Altitude (m)", altText) { altText = it }
+            DetailTextField("Accuracy (m)", accuracyText) { accuracyText = it }
+            DetailTextField("Speed (m/s)", speedText) { speedText = it }
+            DetailToggle("Random Micro-Jitter (±2m)", jitter) { jitter = it }
+            Text("Mode", color = NovaPalette.TextSecondary, fontSize = 12.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 VirtualLocationMode.entries.forEach { entry ->
                     FilterChip(
@@ -1688,7 +1688,7 @@ private fun VirtualLocationTab(profile: VmProfile, state: NovaUiState, vm: NovaV
         }
 
         Spacer(Modifier.height(14.dp))
-        DetailFormCard("实时摇杆 · 步进定位") {
+        DetailFormCard("Live Joystick · Step Nudge") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(5f, 20f, 100f, 500f).forEach { step ->
                     FilterChip(
@@ -1707,14 +1707,14 @@ private fun VirtualLocationTab(profile: VmProfile, state: NovaUiState, vm: NovaV
                 }
             )
             Text(
-                text = "每次点按立即写入 novavm_gps.nmea 并刷新 persist.novavm.gps.*。",
+                text = "Each tap writes novavm_gps.nmea immediately and refreshes persist.novavm.gps.*.",
                 color = NovaPalette.TextMuted,
                 fontSize = 10.sp
             )
         }
 
         Spacer(Modifier.height(14.dp))
-        DetailFormCard("NMEA-0183 实时报文") {
+        DetailFormCard("NMEA-0183 Live Feed") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1724,14 +1724,14 @@ private fun VirtualLocationTab(profile: VmProfile, state: NovaUiState, vm: NovaV
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "报文 & ADB 注入命令预览",
+                    text = "Sentences & ADB Inject Command Preview",
                     color = NovaPalette.TextSecondary,
                     fontSize = 12.sp,
                     modifier = Modifier.weight(1f)
                 )
                 Icon(
                     imageVector = if (nmeaOpen) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                    contentDescription = if (nmeaOpen) "收起" else "展开",
+                    contentDescription = if (nmeaOpen) "Collapse" else "Expand",
                     tint = NovaPalette.TextMuted,
                     modifier = Modifier.size(18.dp)
                 )
@@ -1741,7 +1741,7 @@ private fun VirtualLocationTab(profile: VmProfile, state: NovaUiState, vm: NovaV
                     val payload = state.gpsNmeaLines.joinToString("\n") +
                         "\n" + state.gpsAdbCommand
                     Text(
-                        text = payload.ifBlank { "# 启用并保存定位后生成 NMEA 报文" },
+                        text = payload.ifBlank { "# Enable and save location to generate NMEA sentences" },
                         color = NovaPalette.Emerald,
                         fontSize = 9.sp,
                         fontFamily = FontFamily.Monospace,
@@ -1765,7 +1765,7 @@ private fun VirtualLocationTab(profile: VmProfile, state: NovaUiState, vm: NovaV
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(Modifier.width(6.dp))
-                        Text(if (copied) "已复制" else "复制报文", fontSize = 11.sp)
+                        Text(if (copied) "Copied" else "Copy Feed", fontSize = 11.sp)
                     }
                 }
             }
@@ -1783,7 +1783,7 @@ private fun VirtualLocationTab(profile: VmProfile, state: NovaUiState, vm: NovaV
         ) {
             Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
-            Text("保存并同步虚拟定位")
+            Text("Save & Sync Virtual Location")
         }
         Spacer(Modifier.height(40.dp))
     }
@@ -1809,7 +1809,7 @@ private fun RouteSimulationCard(
     val waypoints = gps.routeWaypoints
     val selectedSpeed = speedMps.coerceIn(0.5f, 35f)
 
-    DetailFormCard("路径模拟控制") {
+    DetailFormCard("Route Simulation") {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1817,10 +1817,10 @@ private fun RouteSimulationCard(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            NovaTag("途经点 ${waypoints.size}", NovaPalette.Cyan)
+            NovaTag("${waypoints.size} Waypoints", NovaPalette.Cyan)
             NovaTag(loopModeLabel(gps.loopMode), NovaPalette.Violet)
             NovaTag(
-                text = if (playback?.isPlaying == true) "播放中" else "未播放",
+                text = if (playback?.isPlaying == true) "Playing" else "Idle",
                 color = if (playback?.isPlaying == true) NovaPalette.Emerald else NovaPalette.TextMuted
             )
         }
@@ -1831,12 +1831,12 @@ private fun RouteSimulationCard(
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            CompactAction("撤销上一点", NovaPalette.TextSecondary, onUndo)
-            CompactAction("清空路径", NovaPalette.Coral, onClear)
-            CompactAction("生成示例路线", NovaPalette.Amber, onGenerate)
+            CompactAction("Undo Point", NovaPalette.TextSecondary, onUndo)
+            CompactAction("Clear Route", NovaPalette.Coral, onClear)
+            CompactAction("Sample Route", NovaPalette.Amber, onGenerate)
         }
 
-        Text("速度预设", color = NovaPalette.TextSecondary, fontSize = 11.sp)
+        Text("Speed Presets", color = NovaPalette.TextSecondary, fontSize = 11.sp)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1860,7 +1860,7 @@ private fun RouteSimulationCard(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text("自定义速度", color = NovaPalette.TextSecondary, fontSize = 11.sp)
+            Text("Custom Speed", color = NovaPalette.TextSecondary, fontSize = 11.sp)
             Text(
                 text = String.format(Locale.US, "%.1f m/s", sliderSpeed),
                 color = NovaPalette.Cyan,
@@ -1880,7 +1880,7 @@ private fun RouteSimulationCard(
             )
         )
 
-        Text("循环模式", color = NovaPalette.TextSecondary, fontSize = 11.sp)
+        Text("Loop Mode", color = NovaPalette.TextSecondary, fontSize = 11.sp)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1913,7 +1913,7 @@ private fun RouteSimulationCard(
             ) {
                 Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(15.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("开始模拟", fontSize = 11.sp)
+                Text("Start", fontSize = 11.sp)
             }
             OutlinedButton(
                 onClick = onPause,
@@ -1927,7 +1927,7 @@ private fun RouteSimulationCard(
                     modifier = Modifier.size(15.dp)
                 )
                 Spacer(Modifier.width(4.dp))
-                Text("暂停", color = NovaPalette.Amber, fontSize = 11.sp)
+                Text("Pause", color = NovaPalette.Amber, fontSize = 11.sp)
             }
             OutlinedButton(
                 onClick = onReset,
@@ -1941,7 +1941,7 @@ private fun RouteSimulationCard(
                     modifier = Modifier.size(15.dp)
                 )
                 Spacer(Modifier.width(4.dp))
-                Text("重置", fontSize = 11.sp)
+                Text("Reset", fontSize = 11.sp)
             }
         }
 
@@ -1963,7 +1963,7 @@ private fun RouteSimulationCard(
             } else {
                 String.format(
                     Locale.US,
-                    "已行进 0m / 总长 %.0fm · 航向 %.0f°",
+                    "Traveled 0m / Total %.0fm · Heading %.0f°",
                     totalMeters,
                     gps.bearingDegrees
                 )
@@ -1975,7 +1975,7 @@ private fun RouteSimulationCard(
 
         if (waypoints.isEmpty()) {
             Text(
-                text = "尚未规划路径。切换到「规划路径」在地图上点选，或点击「生成示例路线」。",
+                text = "No route planned yet. Switch to \"Plan Route\" to tap waypoints on the map, or tap \"Sample Route\".",
                 color = NovaPalette.TextMuted,
                 fontSize = 10.sp
             )
@@ -2006,7 +2006,7 @@ private fun RouteSimulationCard(
                     ) {
                         Icon(
                             Icons.Default.Delete,
-                            contentDescription = "删除第 ${index + 1} 个途经点",
+                            contentDescription = "Delete waypoint ${index + 1}",
                             tint = NovaPalette.Coral,
                             modifier = Modifier.size(14.dp)
                         )
@@ -2018,10 +2018,10 @@ private fun RouteSimulationCard(
 }
 
 private val speedPresets: List<Pair<String, Float>> = listOf(
-    "步行 5km/h" to 1.4f,
-    "跑步 11km/h" to 3.0f,
-    "骑行 20km/h" to 5.5f,
-    "驾车 60km/h" to 16.7f
+    "Walk 5km/h" to 1.4f,
+    "Run 11km/h" to 3.0f,
+    "Bike 20km/h" to 5.5f,
+    "Drive 60km/h" to 16.7f
 )
 
 @Composable
@@ -2043,9 +2043,9 @@ private fun CompactAction(label: String, color: Color, onClick: () -> Unit) {
 @Composable
 private fun GpsDirectionPad(stepMeters: Float, onStep: (Float) -> Unit) {
     val rows = listOf(
-        listOf(Triple("西北", "↖", 315f), Triple("北", "↑", 0f), Triple("东北", "↗", 45f)),
-        listOf(Triple("西", "←", 270f), Triple("东", "→", 90f)),
-        listOf(Triple("西南", "↙", 225f), Triple("南", "↓", 180f), Triple("东南", "↘", 135f))
+        listOf(Triple("NW", "↖", 315f), Triple("N", "↑", 0f), Triple("NE", "↗", 45f)),
+        listOf(Triple("W", "←", 270f), Triple("E", "→", 90f)),
+        listOf(Triple("SW", "↙", 225f), Triple("S", "↓", 180f), Triple("SE", "↘", 135f))
     )
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -2096,15 +2096,15 @@ private fun GpsPadButton(label: String, arrow: String, onClick: () -> Unit) {
 }
 
 private fun modeLabel(mode: VirtualLocationMode): String = when (mode) {
-    VirtualLocationMode.STATIC -> "定点"
-    VirtualLocationMode.ROUTE_WALK -> "轨迹"
-    VirtualLocationMode.JOYSTICK -> "摇杆"
+    VirtualLocationMode.STATIC -> "Static"
+    VirtualLocationMode.ROUTE_WALK -> "Route"
+    VirtualLocationMode.JOYSTICK -> "Joystick"
 }
 
 private fun loopModeLabel(mode: RouteLoopMode): String = when (mode) {
-    RouteLoopMode.ONCE -> "单次到达"
-    RouteLoopMode.LOOP -> "首尾循环"
-    RouteLoopMode.PING_PONG -> "往返折返"
+    RouteLoopMode.ONCE -> "Once"
+    RouteLoopMode.LOOP -> "Loop"
+    RouteLoopMode.PING_PONG -> "Ping-Pong"
 }
 
 private fun formatCoordinate(value: Double): String =

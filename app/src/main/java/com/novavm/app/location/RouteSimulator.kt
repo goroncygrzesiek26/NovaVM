@@ -486,7 +486,7 @@ class RouteSimulator(
 
         fun progressText(state: RoutePlaybackState): String = String.format(
             Locale.US,
-            "已行进 %.0fm / 总长 %.0fm · 航向 %.0f°",
+            "Traveled %.0fm / Total %.0fm · Bearing %.0f°",
             state.traveledMeters,
             state.totalMeters,
             state.bearingDegrees

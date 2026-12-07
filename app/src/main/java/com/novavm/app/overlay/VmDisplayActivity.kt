@@ -129,13 +129,13 @@ class VmDisplayActivity : ComponentActivity() {
     private var isInPip by mutableStateOf(false)
     private var hudVisible by mutableStateOf(true)
     private var measuredFps by mutableStateOf(0)
-    private var sourceLabel by mutableStateOf("启动控制台")
+    private var sourceLabel by mutableStateOf("Boot Console")
     private var backendLabel by mutableStateOf("QEMU")
     private var paused by mutableStateOf(false)
     private var keepAliveActive by mutableStateOf(false)
     private var landscapeLocked by mutableStateOf(false)
 
-    // 「键盘」HUD 开关：虚拟键盘条展开后，实体键不再被拦截，交给输入法处理。
+    // Keyboard HUD toggle: when the virtual keyboard bar is open, physical keys are passed to the IME instead of intercepted.
     private var keyboardVisible by mutableStateOf(false)
 
     // Floating GPS joystick state, mirrored into Compose so nudges repaint live.
@@ -148,39 +148,39 @@ class VmDisplayActivity : ComponentActivity() {
     private var routePlaying by mutableStateOf(false)
     private var routeProgress by mutableStateOf("")
 
-    // ------------------------------------------------------- 虚拟桌面状态
+    // ------------------------------------------------------- Virtual Desktop State
     //
-    // 「Stage 5 之后永远停在控制台」的根因：控制台是唯一画面，没有交接点。
-    // 现在 [VmDisplayPipeline.bootCompleted] 一旦 latch，只要客户机 RFB 还没
-    // 接上（[rfbConnected] == false）且用户没有强制看控制台
-    // （[forceConsoleMode] == false），就立刻把 [VirtualAndroidDesktop] 盖在
-    // SurfaceView 上；RFB 一接通又立刻把桌面收起，露出真实客户机画面。
+    // Root cause of staying stuck on the console after Stage 5: the console was the only view with
+    // no handoff. Now once [VmDisplayPipeline.bootCompleted] latches, as long as guest RFB is not
+    // connected ([rfbConnected] == false) and the user hasn't forced console view
+    // ([forceConsoleMode] == false), [VirtualAndroidDesktop] overlays the SurfaceView; as soon as
+    // RFB connects, the desktop yields immediately to the live guest display.
 
-    /** 引导序列是否已跑到终态（`STAGE 5 / SYSTEM READY` 或 `STAGE 5 / RFB LIVE`）。 */
+    /** Whether the boot sequence reached its terminal stage (`STAGE 5 / SYSTEM READY` or `STAGE 5 / RFB LIVE`). */
     private var bootCompleted by mutableStateOf(false)
 
-    /** 客户机 RFB 是否已连通（此时 SurfaceView 才是真实画面）。 */
+    /** Whether guest RFB is connected (SurfaceView shows the live guest framebuffer). */
     private var rfbConnected by mutableStateOf(false)
 
-    /** 「控制台 / 桌面」开关：true 表示用户主动回到原始引导控制台。 */
+    /** Console / Desktop toggle: true when the user explicitly switched back to the boot console. */
     private var forceConsoleMode by mutableStateOf(false)
 
-    /** 虚拟桌面当前打开的应用窗口；null 表示停在桌面。 */
+    /** Currently open virtual app window; null when on the virtual home screen. */
     private var activeVirtualApp by mutableStateOf<VirtualAppId?>(null)
 
-    /** 最近使用过的虚拟应用（最新在前）。 */
+    /** Recently used virtual apps (most recent first). */
     private var recentVirtualApps by mutableStateOf<List<VirtualAppId>>(emptyList())
 
-    /** 是否展开「最近应用」浮层。 */
+    /** Whether the Recent Apps overlay is expanded. */
     private var showVirtualRecents by mutableStateOf(false)
 
-    /** 客户机 `/mnt/novavm_share` 共享目录里真实存在的文件。 */
+    /** Actual files present in the guest `/mnt/novavm_share` shared folder. */
     private var sharedFiles by mutableStateOf<List<File>>(emptyList())
 
-    /** `shared/apks` 里已暂存、等待安装到客户机的 APK 文件名。 */
+    /** Staged APK filenames under `shared/apks` pending installation in the guest. */
     private var stagedApks by mutableStateOf<List<String>>(emptyList())
 
-    /** 上一次重扫共享目录的时刻（uptimeMillis），用于节流。 */
+    /** Timestamp (uptimeMillis) of the last shared folder scan, used for throttling. */
     private var lastSharedRefreshMs = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -200,7 +200,7 @@ class VmDisplayActivity : ComponentActivity() {
             }
             if (isFinishing || isDestroyed) return@launch
             if (loaded == null) {
-                Toast.makeText(this@VmDisplayActivity, "找不到虚拟机", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@VmDisplayActivity, "VM not found", Toast.LENGTH_SHORT).show()
                 finish()
                 return@launch
             }
@@ -218,7 +218,7 @@ class VmDisplayActivity : ComponentActivity() {
         gpsPadVisible = loaded.virtualLocation.enabled
         routeAvailable = loaded.virtualLocation.routeWaypoints.size >= 2
         keepAliveActive = KeepAliveService.isRunning.value
-        // 「默认横屏锁定」 already saved on the profile wins over the manifest default.
+        // Default landscape lock saved on the profile overrides the manifest default.
         if (loaded.keepAlive.landscapeLocked) {
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             landscapeLocked = true
@@ -258,8 +258,8 @@ class VmDisplayActivity : ComponentActivity() {
         // throw IllegalArgumentException, which would take the screen down with it.
         runCatching { setPictureInPictureParams(pipParams(loaded)) }
 
-        // 引导期间每 250ms 采样一次，Stage 5 latch 之后立刻切到桌面；
-        // 引导结束后回到 700ms 的常规节奏，避免空转。
+        // Poll every 250ms during boot to hand off immediately when Stage 5 latches,
+        // then relax to 700ms once boot completes to avoid unnecessary work.
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 while (true) {
@@ -271,21 +271,20 @@ class VmDisplayActivity : ComponentActivity() {
                         val completed = current.bootCompleted
                         if (completed != bootCompleted) {
                             bootCompleted = completed
-                            // 交接点：Stage 5 一到就把共享文件/APK 清单准备好，
-                            // 桌面首帧就能显示真实内容。
+                            // Handoff point: preload shared files and staged APKs as soon as Stage 5 completes.
                             if (completed) refreshVirtualDesktopContent(loaded)
                         }
                         if (completed) refreshVirtualDesktopContentIfVisible(loaded)
                         sourceLabel = when {
-                            rfbConnected -> "客户机 RFB"
-                            completed -> "沙盒桌面"
-                            else -> "启动控制台"
+                            rfbConnected -> "Guest RFB"
+                            completed -> "Sandbox Desktop"
+                            else -> "Boot Console"
                         }
                         backendLabel = application.vmInstanceManager.state(loaded.id)?.backendName
                             ?: loaded.backendType.name
                         paused = application.vmInstanceManager.state(loaded.id)?.status ==
                             com.novavm.app.data.VmStatus.PAUSED
-                        // RFB 一接通，虚拟桌面必须立刻让位给真实客户机画面。
+                        // Yield the virtual desktop immediately once RFB connects.
                         if (rfbConnected) {
                             activeVirtualApp = null
                             showVirtualRecents = false
@@ -330,8 +329,8 @@ class VmDisplayActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (isInPip) return
-                // 虚拟桌面可见时，系统返回键与 HUD 返回键语义一致：
-                // 先收最近应用浮层，再关当前应用，最后才收 HUD / 退出。
+                // When the virtual desktop is visible, system Back mirrors HUD Back:
+                // dismiss Recents first, then close the active app, then hide HUD / finish.
                 if (isVirtualDesktopVisible()) {
                     when {
                         showVirtualRecents -> {
@@ -451,24 +450,24 @@ class VmDisplayActivity : ComponentActivity() {
         runCatching {
             enterPictureInPictureMode(pipParams(loaded))
         }.onFailure {
-            Toast.makeText(this, "无法进入画中画模式", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Unable to enter Picture-in-Picture mode", Toast.LENGTH_SHORT).show()
         }
     }
 
-    // ------------------------------------------------------ 虚拟桌面交接
+    // ------------------------------------------------------ Virtual Desktop Handoff
 
     /**
-     * 沙盒桌面是否应该盖住 SurfaceView。
+     * Whether the sandbox desktop should overlay the SurfaceView.
      *
-     * 三个条件缺一不可：引导已跑完（否则还是要看 Stage 1..5 的进度）、
-     * 客户机 RFB 还没接通（接通后 SurfaceView 才是真实画面）、用户没有
-     * 主动切回控制台。PiP 里同样成立——否则画中画窗口里会是一张静止的
-     * `STAGE 5 / SYSTEM READY` 截图。
+     * Requires all three conditions: boot finished (otherwise show Stage 1..5 progress),
+     * guest RFB not yet connected (live guest takes over once connected), and user did not
+     * explicitly switch back to the console. Applies in PiP too so PiP doesn't freeze on
+     * a static `STAGE 5 / SYSTEM READY` console frame.
      */
     private fun isVirtualDesktopVisible(): Boolean =
         bootCompleted && !rfbConnected && !forceConsoleMode
 
-    /** 读取共享目录与已暂存 APK；全部在 IO 线程上完成，避免卡住首帧。 */
+    /** Reads shared folder contents and staged APKs on an IO thread to avoid blocking the first frame. */
     private fun refreshVirtualDesktopContent(loaded: VmProfile) {
         val application = app ?: return
         lifecycleScope.launch {
@@ -495,22 +494,22 @@ class VmDisplayActivity : ComponentActivity() {
     }
 
     /**
-     * 桌面停留在前台时定期重扫一次共享目录（用户可能在另一个页面刚互传完
-     * 文件），节流到 [SHARED_REFRESH_INTERVAL_MS]。
+     * Periodically rescans the shared folder while the virtual desktop is foregrounded
+     * (in case files were transferred from another screen), throttled by [SHARED_REFRESH_INTERVAL_MS].
      */
     private fun refreshVirtualDesktopContentIfVisible(loaded: VmProfile) {
         if (!isVirtualDesktopVisible()) return
         val now = SystemClock.uptimeMillis()
         if (now - lastSharedRefreshMs < SHARED_REFRESH_INTERVAL_MS) return
-        // 先打时间戳再发起扫描，避免扫描慢于采样间隔时重复起协程。
+        // Stamp before launching to prevent overlapping coroutines if a scan runs slowly.
         lastSharedRefreshMs = now
         refreshVirtualDesktopContent(loaded)
     }
 
-    /** 「控制台 / 桌面」：在原始引导控制台与沙盒桌面之间来回切。 */
+    /** Console / Desktop toggle: switches between the raw boot console and the sandbox desktop. */
     private fun toggleConsoleMode() {
         if (!bootCompleted) {
-            Toast.makeText(this, "引导尚未完成，当前只有控制台画面", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Boot not finished yet; only the console view is available", Toast.LENGTH_SHORT).show()
             return
         }
         forceConsoleMode = !forceConsoleMode
@@ -527,7 +526,7 @@ class VmDisplayActivity : ComponentActivity() {
         )
         Toast.makeText(
             this,
-            if (forceConsoleMode) "已切回引导控制台" else "已切回虚拟桌面",
+            if (forceConsoleMode) "Switched to Boot Console" else "Switched to Virtual Desktop",
             Toast.LENGTH_SHORT
         ).show()
     }
@@ -539,7 +538,7 @@ class VmDisplayActivity : ComponentActivity() {
             .take(MAX_RECENT_APPS)
     }
 
-    /** HUD 返回：优先关掉桌面上的应用/浮层，桌面空闲时才把 ESC 发给客户机。 */
+    /** HUD Back: closes desktop overlays/apps first; forwards ESC to guest when desktop is idle. */
     private fun navBack() {
         if (isVirtualDesktopVisible()) {
             when {
@@ -556,7 +555,7 @@ class VmDisplayActivity : ComponentActivity() {
         sendKeysym(RfbProtocol.KEYSYM_ESCAPE)
     }
 
-    /** HUD 主页：桌面模式下回到桌面并清空最近列表。 */
+    /** HUD Home: returns to the virtual desktop home screen and closes Recents. */
     private fun navHome() {
         if (isVirtualDesktopVisible()) {
             activeVirtualApp = null
@@ -566,7 +565,7 @@ class VmDisplayActivity : ComponentActivity() {
         consoleInput("home")
     }
 
-    /** HUD 最近：桌面模式下开/关最近应用浮层。 */
+    /** HUD Recents: toggles the Recent Apps overlay in virtual desktop mode. */
     private fun navRecents() {
         if (isVirtualDesktopVisible()) {
             showVirtualRecents = !showVirtualRecents
@@ -576,11 +575,10 @@ class VmDisplayActivity : ComponentActivity() {
     }
 
     /**
-     * 跳回宿主 Compose 界面。
+     * Navigates back to the host Compose UI.
      *
-     * [tab] 命中 [com.novavm.app.MainActivity.EXTRA_TAB]（`instances` / `roms` /
-     * `transfer`），[vmDetail] 只带 `EXTRA_VM_ID`，落到 `vm/{vmId}` 详情页
-     * ——高级设置与地图选点都在那里。
+     * [tab] maps to [com.novavm.app.MainActivity.EXTRA_TAB] (`instances` / `roms` / `transfer`);
+     * [vmDetail] passes `EXTRA_VM_ID` to open the `vm/{vmId}` detail screen (settings & map picker).
      */
     private fun launchHost(tab: String? = null, vmDetail: Boolean = false) {
         val loaded = profile
@@ -617,7 +615,7 @@ class VmDisplayActivity : ComponentActivity() {
         val snapshot = manager.takeSnapshot(loaded.id, "Snapshot $stamp")
         Toast.makeText(
             this,
-            if (snapshot != null) "快照已创建" else "无法创建快照",
+            if (snapshot != null) "Snapshot created" else "Failed to create snapshot",
             Toast.LENGTH_SHORT
         ).show()
         pipeline?.appendConsole(
@@ -626,11 +624,11 @@ class VmDisplayActivity : ComponentActivity() {
     }
 
     /**
-     * 「截屏」：把当前帧缓冲（客户机 RFB 或启动控制台）编码成 PNG 存进相册。
+     * Screenshot: encodes the current framebuffer (guest RFB or boot console) to PNG and saves it
+     * to the gallery.
      *
-     * 帧拷贝 + PNG 编码 + MediaStore 写入都是重活（1080p 帧 8 MiB），全部在
-     * 主线程做会直接卡住 UI 乃至 ANR，所以整体搬到后台，只有 Toast / 控制台
-     * 回显回到主线程。
+     * Frame copy, PNG encoding, and MediaStore I/O are heavy (an 8 MiB 1080p frame), so all work
+     * runs off the main thread and only the Toast/console feedback returns to the UI thread.
      */
     private fun captureScreenshot() {
         val display = pipeline ?: return
@@ -640,7 +638,7 @@ class VmDisplayActivity : ComponentActivity() {
                 runCatching { display.captureCurrentFrameRgba() }.getOrNull()
             }
             if (frame == null) {
-                Toast.makeText(this@VmDisplayActivity, "当前没有可截取的画面", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@VmDisplayActivity, "No frame available to capture", Toast.LENGTH_SHORT).show()
                 return@launch
             }
             val (bytes, frameWidth, frameHeight) = frame
@@ -656,13 +654,13 @@ class VmDisplayActivity : ComponentActivity() {
             if (isFinishing || isDestroyed) return@launch
             result.fold(
                 onSuccess = { saved ->
-                    Toast.makeText(this@VmDisplayActivity, "截图已保存：$saved", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@VmDisplayActivity, "Screenshot saved: $saved", Toast.LENGTH_LONG).show()
                     display.appendConsole("[ OK ] screenshot saved ($frameWidth x $frameHeight)")
                 },
                 onFailure = { error ->
                     Toast.makeText(
                         this@VmDisplayActivity,
-                        "截图失败：${error.message ?: error.javaClass.simpleName}",
+                        "Screenshot failed: ${error.message ?: error.javaClass.simpleName}",
                         Toast.LENGTH_LONG
                     ).show()
                 }
@@ -670,7 +668,7 @@ class VmDisplayActivity : ComponentActivity() {
         }
     }
 
-    /** 「旋转」：在横屏与竖屏之间切换 HUD 方向。 */
+    /** Rotate: toggles screen orientation between landscape and portrait. */
     private fun toggleRotation() {
         val next = if (requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE) {
             ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
@@ -696,7 +694,7 @@ class VmDisplayActivity : ComponentActivity() {
         }
         Toast.makeText(
             this,
-            if (landscapeLocked) "已切换为横屏" else "已切换为竖屏",
+            if (landscapeLocked) "Switched to landscape" else "Switched to portrait",
             Toast.LENGTH_SHORT
         ).show()
         pipeline?.appendConsole(
@@ -704,18 +702,18 @@ class VmDisplayActivity : ComponentActivity() {
         )
     }
 
-    /** 「挂机」：开关 [KeepAliveService]，让虚拟机在息屏后继续运行。 */
+    /** Keep-Alive: toggles [KeepAliveService] so the VM continues running with the screen off. */
     private fun toggleKeepAlive() {
         val running = KeepAliveService.isRunning.value
         if (running) {
             KeepAliveService.stop(this)
             keepAliveActive = false
-            Toast.makeText(this, "已停止息屏挂机", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Keep-alive stopped", Toast.LENGTH_SHORT).show()
             pipeline?.appendConsole("[ .. ] screen-off keep-alive stopped")
         } else {
             KeepAliveService.start(this, 1)
             keepAliveActive = true
-            Toast.makeText(this, "已开启息屏挂机", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Keep-alive enabled", Toast.LENGTH_SHORT).show()
             pipeline?.appendConsole("[ OK ] screen-off keep-alive started")
         }
     }
@@ -845,7 +843,7 @@ class VmDisplayActivity : ComponentActivity() {
             application.routeSimulator.start(loaded.id)
         }
         if (!changed) {
-            Toast.makeText(this, "请先在虚拟机详情中规划至少两个途经点", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Please add at least 2 route waypoints in VM details first", Toast.LENGTH_SHORT).show()
             return
         }
         routePlaying = !playing
@@ -854,7 +852,7 @@ class VmDisplayActivity : ComponentActivity() {
         )
         Toast.makeText(
             this,
-            if (playing) "路线播放已暂停" else "路线播放已开始",
+            if (playing) "Route playback paused" else "Route playback started",
             Toast.LENGTH_SHORT
         ).show()
     }
@@ -862,16 +860,16 @@ class VmDisplayActivity : ComponentActivity() {
     // ---------------------------------------------------------------- input
 
     /**
-     * 把虚拟键盘条的「发送」文本逐字符注入客户机。
+     * Injects text from the virtual keyboard bar into the guest character by character.
      *
-     * 每个 keysym 都是一次 RFB KeyEvent 写操作，1080p 下几十个字符也足够卡住
-     * 主线程，所以整段序列放到 IO 线程；失败计数回到主线程给一次提示。
+     * Each keysym is an RFB KeyEvent write, so sending a long string on the main thread could
+     * jank the UI; dispatch on IO and show a Toast on the main thread if nothing was delivered.
      */
     private fun sendText(text: String) {
         val display = pipeline ?: return
         val keysyms = HardwareInputMapper.textToKeysyms(text)
         if (keysyms.isEmpty()) {
-            Toast.makeText(this, "没有可发送的字符", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "No sendable characters", Toast.LENGTH_SHORT).show()
             return
         }
         lifecycleScope.launch {
@@ -880,13 +878,13 @@ class VmDisplayActivity : ComponentActivity() {
             }
             if (isFinishing || isDestroyed) return@launch
             if (delivered == 0) {
-                Toast.makeText(this@VmDisplayActivity, "客户机尚未连接，字符未送达", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@VmDisplayActivity, "Guest not connected; text not delivered", Toast.LENGTH_SHORT).show()
             }
             display.appendConsole("[ .. ] text injected: $delivered/${keysyms.size} keysyms")
         }
     }
 
-    /** 经典 Ctrl+Alt+Del：修饰键与 DEL 依次按下并释放。 */
+    /** Classic Ctrl+Alt+Del chord: presses and releases modifiers and DEL in sequence. */
     private fun sendCtrlAltDel() {
         val display = pipeline ?: return
         val chord = intArrayOf(
@@ -901,13 +899,13 @@ class VmDisplayActivity : ComponentActivity() {
     }
 
     /**
-     * 实体 / 蓝牙键盘透传。
+     * Hardware / Bluetooth keyboard passthrough.
      *
-     * 虚拟键盘条的输入框打开时一律走默认分发，否则用户无法在输入框里打字；
-     * 音量键与返回键也始终交给系统，保证任何情况下都能退出或调节音量。
+     * When the virtual keyboard bar input is open, delegate to default dispatch so the user can
+     * type into the field; volume and Back keys always go to the system.
      *
-     * `ComponentActivity.dispatchKeyEvent` 被标记为 `@RestrictTo`，但拦截按键
-     * 事件正是全屏客户机画面必须的能力，这里显式压制该检查。
+     * `ComponentActivity.dispatchKeyEvent` is marked `@RestrictTo`, but intercepting key events is
+     * required for a fullscreen guest display, so the lint check is explicitly suppressed.
      */
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -952,25 +950,25 @@ class VmDisplayActivity : ComponentActivity() {
         /** One D-Pad tap distance on the display HUD joystick. */
         const val GPS_STEP_METERS = 50.0
 
-        /** 引导进行中的 HUD 采样间隔：Stage 5 一结束就立刻切换桌面。 */
+        /** HUD polling interval during boot so Stage 5 hands off to the desktop promptly. */
         private const val HUD_REFRESH_BOOTING_MS = 250L
 
-        /** 引导结束后的常规采样间隔。 */
+        /** Normal HUD polling interval after boot completes. */
         private const val HUD_REFRESH_LIVE_MS = 700L
 
-        /** 桌面显示期间重扫 `<vmDir>/shared` 的节流间隔。 */
+        /** Throttle interval for rescanning `<vmDir>/shared` while the desktop is visible. */
         private const val SHARED_REFRESH_INTERVAL_MS = 3_000L
 
-        /** 最近应用列表保留数量。 */
+        /** Maximum number of recent virtual apps to retain. */
         private const val MAX_RECENT_APPS = 6
 
-        /** 共享目录里 APK 暂存子目录（`/mnt/novavm_share/apks`）。 */
+        /** APK staging subdirectory inside the shared folder (`/mnt/novavm_share/apks`). */
         private const val APK_SUBDIR = "apks/"
 
-        /** [com.novavm.app.MainActivity.EXTRA_TAB] 的镜像库标签。 */
+        /** ROM library tab identifier for [com.novavm.app.MainActivity.EXTRA_TAB]. */
         const val HOST_TAB_ROMS = "roms"
 
-        /** [com.novavm.app.MainActivity.EXTRA_TAB] 的文件互传标签。 */
+        /** File transfer tab identifier for [com.novavm.app.MainActivity.EXTRA_TAB]. */
         const val HOST_TAB_TRANSFER = "transfer"
     }
 }
@@ -1089,8 +1087,8 @@ private fun VmDisplayScreen(
             modifier = Modifier.fillMaxSize()
         )
 
-        // 引导结束后的交接画面：盖在 SurfaceView 之上（RFB 一接通就自动消失），
-        // 保证用户永远不会停在 STAGE 5 / SYSTEM READY 的静态控制台上。
+        // Post-boot handoff overlay above SurfaceView (auto-dismissed once RFB connects)
+        // so the user never remains stuck on the static STAGE 5 / SYSTEM READY console.
         if (desktopVisible) {
             VirtualAndroidDesktop(
                 profile = profile,
@@ -1224,7 +1222,7 @@ private fun VmDisplayScreen(
             ) {
                 Icon(
                     imageVector = if (hudVisible) Icons.Default.KeyboardArrowDown else Icons.Default.Menu,
-                    contentDescription = "控制面板",
+                    contentDescription = "Control panel",
                     tint = NovaPalette.Cyan,
                     modifier = Modifier.size(22.dp)
                 )
@@ -1285,14 +1283,14 @@ private fun HudTopBar(
         IconButton(onClick = onPauseResume) {
             Icon(
                 imageVector = if (paused) Icons.Default.PlayArrow else Icons.Default.Pause,
-                contentDescription = if (paused) "继续" else "暂停",
+                contentDescription = if (paused) "Resume" else "Pause",
                 tint = NovaPalette.TextPrimary
             )
         }
         IconButton(onClick = onSnapshot) {
             Icon(
                 imageVector = Icons.Default.CameraAlt,
-                contentDescription = "快照",
+                contentDescription = "Snapshot",
                 tint = NovaPalette.TextPrimary
             )
         }
@@ -1332,46 +1330,46 @@ private fun HudBottomBar(
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        HudNavItem(Icons.AutoMirrored.Filled.ArrowBack, "返回", NovaPalette.TextPrimary, onNavBack)
-        HudNavItem(Icons.Default.Home, "主页", NovaPalette.TextPrimary, onNavHome)
-        HudNavItem(Icons.Default.Apps, "最近", NovaPalette.TextPrimary, onNavRecents)
+        HudNavItem(Icons.AutoMirrored.Filled.ArrowBack, "Back", NovaPalette.TextPrimary, onNavBack)
+        HudNavItem(Icons.Default.Home, "Home", NovaPalette.TextPrimary, onNavHome)
+        HudNavItem(Icons.Default.Apps, "Recents", NovaPalette.TextPrimary, onNavRecents)
         HudNavItem(
             icon = if (consoleMode) Icons.Default.PhoneAndroid else Icons.Default.Terminal,
-            label = "控制台 / 桌面",
+            label = "Console / Desktop",
             tint = if (consoleMode) NovaPalette.Amber else NovaPalette.Cyan,
             onClick = onToggleConsoleMode
         )
-        HudNavItem(Icons.AutoMirrored.Filled.VolumeUp, "音量+", NovaPalette.TextSecondary, onVolumeUp)
-        HudNavItem(Icons.AutoMirrored.Filled.VolumeDown, "音量-", NovaPalette.TextSecondary, onVolumeDown)
-        HudNavItem(Icons.Default.PictureInPictureAlt, "画中画", NovaPalette.Cyan, onPip)
-        HudNavItem(Icons.AutoMirrored.Filled.OpenInNew, "悬浮窗", NovaPalette.Violet, onFloating)
+        HudNavItem(Icons.AutoMirrored.Filled.VolumeUp, "Vol+", NovaPalette.TextSecondary, onVolumeUp)
+        HudNavItem(Icons.AutoMirrored.Filled.VolumeDown, "Vol-", NovaPalette.TextSecondary, onVolumeDown)
+        HudNavItem(Icons.Default.PictureInPictureAlt, "PiP", NovaPalette.Cyan, onPip)
+        HudNavItem(Icons.AutoMirrored.Filled.OpenInNew, "Float", NovaPalette.Violet, onFloating)
         HudNavItem(
             icon = Icons.Default.MyLocation,
-            label = "定位摇杆",
+            label = "GPS Pad",
             tint = if (gpsPadVisible) NovaPalette.Amber else NovaPalette.TextSecondary,
             onClick = onToggleGpsPad
         )
-        HudNavItem(Icons.Default.SwapHoriz, "互传", NovaPalette.Emerald, onTransfer)
-        HudNavItem(Icons.Default.PhotoCamera, "截屏", NovaPalette.Cyan, onScreenshot)
+        HudNavItem(Icons.Default.SwapHoriz, "Transfer", NovaPalette.Emerald, onTransfer)
+        HudNavItem(Icons.Default.PhotoCamera, "Capture", NovaPalette.Cyan, onScreenshot)
         HudNavItem(
             icon = Icons.Default.Keyboard,
-            label = "键盘",
+            label = "Keyboard",
             tint = if (keyboardVisible) NovaPalette.Amber else NovaPalette.TextSecondary,
             onClick = onToggleKeyboard
         )
         HudNavItem(
             icon = Icons.Default.ScreenRotation,
-            label = "旋转",
+            label = "Rotate",
             tint = if (landscapeLocked) NovaPalette.Amber else NovaPalette.TextSecondary,
             onClick = onRotate
         )
         HudNavItem(
             icon = Icons.Default.Bedtime,
-            label = "挂机",
+            label = "Keep-Alive",
             tint = if (keepAliveActive) NovaPalette.Emerald else NovaPalette.TextSecondary,
             onClick = onToggleKeepAlive
         )
-        HudNavItem(Icons.Default.PowerSettingsNew, "关机", NovaPalette.Coral, onPower)
+        HudNavItem(Icons.Default.PowerSettingsNew, "Power", NovaPalette.Coral, onPower)
     }
 }
 
@@ -1395,7 +1393,7 @@ private fun GpsQuickJoystick(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            text = "GPS 摇杆",
+            text = "GPS Joystick",
             color = NovaPalette.Amber,
             fontSize = 9.sp,
             fontWeight = FontWeight.SemiBold
@@ -1457,7 +1455,7 @@ private fun GpsQuickJoystick(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = if (routePlaying) "路线暂停" else "路线播放",
+                    text = if (routePlaying) "Pause Route" else "Play Route",
                     color = if (routePlaying) NovaPalette.Amber else NovaPalette.Cyan,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.SemiBold

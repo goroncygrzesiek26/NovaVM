@@ -306,7 +306,7 @@ object GeoMath {
             val bearing = index * 60.0
             stepPosition(centerLat, centerLon, bearing, radius).copy(
                 altitude = 35.0,
-                label = "示例点 ${index + 1}"
+                label = "Sample ${index + 1}"
             )
         }
     }

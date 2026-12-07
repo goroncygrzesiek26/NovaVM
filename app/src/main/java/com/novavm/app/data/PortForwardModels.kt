@@ -56,14 +56,14 @@ data class PortForwardRule(
         hostPort in MIN_HOST_PORT..MAX_PORT && guestPort in MIN_GUEST_PORT..MAX_PORT
 
     /**
-     * Chinese explanation of the first validation failure, or null when the
+     * Human-readable explanation of the first validation failure, or null when the
      * rule is usable. Keeps the UI from inventing its own wording.
      */
     fun validationMessage(): String? = when {
         hostPort !in MIN_HOST_PORT..MAX_PORT ->
-            "主机端口需在 $MIN_HOST_PORT-$MAX_PORT 之间（低端口为系统保留）"
+            "Host port must be between $MIN_HOST_PORT and $MAX_PORT (lower ports are reserved by the system)"
         guestPort !in MIN_GUEST_PORT..MAX_PORT ->
-            "虚拟机端口需在 $MIN_GUEST_PORT-$MAX_PORT 之间"
+            "Guest port must be between $MIN_GUEST_PORT and $MAX_PORT"
         else -> null
     }
 
@@ -76,10 +76,10 @@ data class PortForwardRule(
     fun toQemuHostFwdArg(): String =
         "hostfwd=${protocol.qemuTag}:$HOST_ADDRESS:$hostPort-:$guestPort"
 
-    /** Human readable one-liner, e.g. `SSH 调试 · TCP 127.0.0.1:2222 → 22`. */
+    /** Human readable one-liner, e.g. `SSH Debug · TCP 127.0.0.1:2222 → 22`. */
     fun summary(): String =
         "$label · ${protocol.displayName} $HOST_ADDRESS:$hostPort → $guestPort" +
-            if (enabled) "" else "（已停用）"
+            if (enabled) "" else " (Disabled)"
 
     /** Copy with a fresh identity — used when a preset is added twice. */
     fun withId(newId: String): PortForwardRule = copy(id = newId)
@@ -101,7 +101,7 @@ object PortForwardPresets {
     /** SSH/adb shell into the guest. */
     fun ssh(id: String = SSH_ID, enabled: Boolean = true): PortForwardRule = PortForwardRule(
         id = id,
-        label = "SSH 调试",
+        label = "SSH Debug",
         protocol = ForwardProtocol.TCP,
         hostPort = 2222,
         guestPort = 22,
@@ -111,7 +111,7 @@ object PortForwardPresets {
     /** Plain HTTP service running inside the guest. */
     fun http(id: String = HTTP_ID, enabled: Boolean = true): PortForwardRule = PortForwardRule(
         id = id,
-        label = "HTTP 服务",
+        label = "HTTP Service",
         protocol = ForwardProtocol.TCP,
         hostPort = 18080,
         guestPort = 8080,
@@ -121,7 +121,7 @@ object PortForwardPresets {
     /** TLS endpoint (8443 on the guest side so it never collides with 443). */
     fun https(id: String = HTTPS_ID, enabled: Boolean = true): PortForwardRule = PortForwardRule(
         id = id,
-        label = "HTTPS 服务",
+        label = "HTTPS Service",
         protocol = ForwardProtocol.TCP,
         hostPort = 18443,
         guestPort = 8443,
@@ -131,7 +131,7 @@ object PortForwardPresets {
     /** Frida server: same port on both sides so tooling defaults keep working. */
     fun frida(id: String = FRIDA_ID, enabled: Boolean = true): PortForwardRule = PortForwardRule(
         id = id,
-        label = "Frida 注入",
+        label = "Frida Injection",
         protocol = ForwardProtocol.TCP,
         hostPort = 27042,
         guestPort = 27042,

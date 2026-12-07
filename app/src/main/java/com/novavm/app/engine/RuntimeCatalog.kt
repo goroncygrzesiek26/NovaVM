@@ -3,16 +3,17 @@ package com.novavm.app.engine
 import java.io.File
 
 /**
- * 运行时组件的种类：两个 QEMU 模拟器、UEFI 固件、以及把多个程序打在一起的运行时包。
+ * Kind of runtime asset: the two QEMU emulators, UEFI firmware, and runtime bundles packaging multiple binaries.
  */
 enum class RuntimeAssetKind { QEMU_AARCH64, QEMU_X86_64, UEFI_FIRMWARE, RUNTIME_BUNDLE }
 
 /**
- * 一条可下载的运行时组件。
+ * A downloadable runtime asset entry.
  *
- * [targetFileName] 是落盘后的文件名：单文件组件必须命中 [RuntimeSetupManager.ALLOWED_NAMES]；
- * [isArchive] 为 `true` 的压缩包交给 [RuntimeSetupManager.importRuntimeArchive] 逐条目挑选，
- * 因此包名可以随意（压缩包内部仍会被白名单过滤）。
+ * [targetFileName] is the file name written to disk: single-file assets must match
+ * [RuntimeSetupManager.ALLOWED_NAMES]; archives with [isArchive] = `true` are passed to
+ * [RuntimeSetupManager.importRuntimeArchive] to extract entries selectively, so the archive
+ * name itself can be arbitrary (entries inside are still allowlist-filtered).
  */
 data class RuntimePackageItem(
     val id: String,
@@ -27,23 +28,23 @@ data class RuntimePackageItem(
     val isArchive: Boolean = false
 ) {
 
-    /** 是否是需要解包的压缩运行时包。 */
+    /** Whether this item is a compressed runtime bundle requiring extraction. */
     val isBundle: Boolean
         get() = isArchive
 
-    /** 供界面展示的体积文案。 */
+    /** Human-readable approximate size label for the UI. */
     val approxSizeLabel: String
         get() = "$approxSizeMb MB"
 
-    /** 是否有备用镜像。 */
+    /** Whether a fallback mirror URL is configured. */
     val hasMirror: Boolean
         get() = mirrorUrl.isNotBlank()
 }
 
 /**
- * 扫描本地目录时发现的一个候选组件文件。
+ * A candidate runtime component discovered while scanning local directories.
  *
- * [targetName] 取的是文件名本身，可直接喂给 [RuntimeSetupManager.importBinary]。
+ * [targetName] is the file's basename and can be passed directly to [RuntimeSetupManager.importBinary].
  */
 data class DiscoveredRuntimeFile(
     val file: File,
@@ -51,11 +52,11 @@ data class DiscoveredRuntimeFile(
     val sizeBytes: Long
 ) {
 
-    /** 是否属于可执行程序（否则视为固件）。 */
+    /** Whether this file is an executable binary (otherwise treated as firmware). */
     val isExecutable: Boolean
         get() = targetName in RuntimeSetupManager.EXECUTABLE_NAMES
 
-    /** 供界面展示的体积文案。 */
+    /** Human-readable file size label for the UI. */
     val sizeLabel: String
         get() = when {
             sizeBytes < 1024L -> "$sizeBytes B"
@@ -65,39 +66,40 @@ data class DiscoveredRuntimeFile(
 }
 
 /**
- * 运行时组件目录（策展数据）+ 本地已有二进制的扫描器。
+ * Curated runtime asset catalog and scanner for locally available binaries.
  *
- * 下载成功后统一交给 [RuntimeSetupManager] 写入：
+ * Downloaded files are written by [RuntimeSetupManager] into:
  * ```
  * <rootDir>/runtime/
  *   bin/        qemu-system-aarch64 / qemu-system-x86_64 / qemu-img
  *   firmware/   edk2-aarch64-code.fd
  * ```
  *
- * 这里刻意不依赖 Android：所有 URL、描述、扫描逻辑都是纯 JVM 行为，
- * 单元测试可以直接在临时目录上跑。
+ * Intentionally Android-independent: all URLs, descriptions, and scanning logic are pure JVM
+ * so unit tests can run directly against temporary directories.
  */
 object RuntimeCatalog {
 
-    // ------------------------------------------------------------ 目录数据
+    // ------------------------------------------------------------ Catalog data
 
     /**
-     * 策展的运行时/固件清单。
+     * Curated list of runtime and firmware packages.
      *
-     * 顺序即界面展示顺序：先固件（体积小、装完立刻能看到“固件就绪”），再整包运行时。
+     * Order matches UI display order: firmware first (small download, immediately marks
+     * firmware as ready), followed by full runtime bundles.
      */
     val items: List<RuntimePackageItem> = listOf(
         RuntimePackageItem(
             id = "uefi-edk2-aarch64",
-            name = "UEFI ARM64 引导固件",
+            name = "UEFI ARM64 Boot Firmware",
             version = "EDK2 nightly (AArch64 QEMU_EFI)",
             kind = RuntimeAssetKind.UEFI_FIRMWARE,
             targetFileName = RuntimeSetupManager.UEFI_AARCH64,
-            description = "AArch64 虚拟机进入引导界面所必需的 UEFI 固件（EDK2）。" +
-                "下载后由运行时安装器写入 runtime/firmware/edk2-aarch64-code.fd，" +
-                "缺少它 ARM64 虚拟机只会黑屏停住，无法加载内核。" +
-                "主链接是可直接导入的 .fd 二进制（约 2 MB，edk2-nightly 每日构建）；" +
-                "备用镜像是 QEMU 官方仓库里的同名 bz2 压缩版，需要先解压再导入。",
+            description = "Required UEFI firmware (EDK2) for AArch64 VMs to reach the boot screen. " +
+                "After download, the runtime installer writes it to runtime/firmware/edk2-aarch64-code.fd; " +
+                "without it, ARM64 VMs stay on a black screen and cannot load a kernel. " +
+                "The primary link is a directly importable .fd binary (~2 MB, edk2-nightly daily build); " +
+                "the mirror is the bz2-compressed version from the official QEMU repo, which must be decompressed before import.",
             downloadUrl = "https://retrage.github.io/edk2-nightly/bin/RELEASEAARCH64_QEMU_EFI.fd",
             mirrorUrl = "https://raw.githubusercontent.com/qemu/qemu/master/pc-bios/edk2-aarch64-code.fd.bz2",
             approxSizeMb = 2,
@@ -105,15 +107,15 @@ object RuntimeCatalog {
         ),
         RuntimePackageItem(
             id = "termux-qemu-aarch64",
-            name = "Termux QEMU ARM64 组件",
+            name = "Termux QEMU ARM64 Package",
             version = "qemu-system-aarch64-headless 11.1.4",
             kind = RuntimeAssetKind.RUNTIME_BUNDLE,
             targetFileName = "qemu-system-aarch64-headless.deb",
-            description = "Termux 官方源里的 qemu-system-aarch64-headless 安装包，" +
-                "解开后 usr/bin 下就是 qemu-system-aarch64 这个 ELF 可执行文件，" +
-                "由运行时安装器按白名单挑出来写入 runtime/bin/ 并补齐可执行权限。" +
-                "同架构的 qemu-system-x86_64 请选下面那条，qemu-img 则来自同源的 qemu-utils（见文末指南），" +
-                "三个程序凑齐后 ARM64 与 x86_64 虚拟机都能启动。约 32 MB。",
+            description = "Official Termux qemu-system-aarch64-headless package. " +
+                "Extracting it provides the qemu-system-aarch64 ELF executable under usr/bin, " +
+                "which the runtime installer selects by allowlist, writes to runtime/bin/, and marks executable. " +
+                "For qemu-system-x86_64 pick the item below, and for qemu-img use qemu-utils from the same repo (see guide below); " +
+                "with all three installed, both ARM64 and x86_64 VMs can boot. ~32 MB.",
             downloadUrl = "https://mirrors.ustc.edu.cn/termux/apt/termux-main/pool/main/q/qemu-system-aarch64-headless/qemu-system-aarch64-headless_1%3a11.1.4_aarch64.deb",
             mirrorUrl = "https://packages.termux.dev/apt/termux-main/pool/main/q/qemu-system-aarch64-headless/qemu-system-aarch64-headless_1%3a11.1.4_aarch64.deb",
             approxSizeMb = 32,
@@ -121,14 +123,14 @@ object RuntimeCatalog {
         ),
         RuntimePackageItem(
             id = "termux-qemu-x86-64",
-            name = "Termux QEMU x86_64 组件",
+            name = "Termux QEMU x86_64 Package",
             version = "qemu-system-x86-64-headless 11.1.4",
             kind = RuntimeAssetKind.RUNTIME_BUNDLE,
             targetFileName = "qemu-system-x86-64-headless.deb",
-            description = "Termux 官方源里的 qemu-system-x86-64-headless 安装包，" +
-                "解开后 usr/bin 下的 qemu-system-x86_64 就是 x86_64 客户机所需的 ELF 程序，" +
-                "在 ARM64 手机上属于跨架构软件模拟，启动比 aarch64 客户机慢一些但完全可用。" +
-                "同样由安装器按白名单挑出写入 runtime/bin/。约 30 MB。",
+            description = "Official Termux qemu-system-x86-64-headless package. " +
+                "Extracting it provides the qemu-system-x86_64 ELF binary under usr/bin required for x86_64 guests. " +
+                "On ARM64 phones this runs via cross-architecture software emulation, booting slower than aarch64 guests but fully usable. " +
+                "Also allowlist-extracted by the installer into runtime/bin/. ~30 MB.",
             downloadUrl = "https://mirrors.ustc.edu.cn/termux/apt/termux-main/pool/main/q/qemu-system-x86-64-headless/qemu-system-x86-64-headless_1%3a11.1.4_aarch64.deb",
             mirrorUrl = "https://packages.termux.dev/apt/termux-main/pool/main/q/qemu-system-x86-64-headless/qemu-system-x86-64-headless_1%3a11.1.4_aarch64.deb",
             approxSizeMb = 30,
@@ -137,65 +139,66 @@ object RuntimeCatalog {
     )
 
     /**
-     * 手动从 Termux 取二进制的完整步骤，界面里原样展示（等宽字体）。
+     * Step-by-step guide for manually copying binaries from Termux, displayed verbatim in monospace.
      */
     val termuxInstallGuide: String = """
-        # 1. 安装 QEMU 组件（Termux 官方源，无需 root）
+        # 1. Install QEMU packages (official Termux repo, no root required)
         pkg update
         pkg install qemu-system-aarch64-headless qemu-system-x86-64-headless qemu-utils
 
-        # 2. 确认三个程序都在
+        # 2. Verify all three binaries are present
         ls -l ${'$'}PREFIX/bin/qemu-system-aarch64 \
               ${'$'}PREFIX/bin/qemu-system-x86_64 \
               ${'$'}PREFIX/bin/qemu-img
 
-        # 3. 复制到共享目录，方便在应用内导入
+        # 3. Copy to shared storage for in-app import
         cp ${'$'}PREFIX/bin/qemu-system-aarch64 \
            ${'$'}PREFIX/bin/qemu-system-x86_64 \
            ${'$'}PREFIX/bin/qemu-img /sdcard/Download/
 
-        # 4. 回到 NovaVM：运行时安装 → 扫描下载目录 → 导入
-        #    应用会校验 ELF 头，并把文件写进 runtime/bin/
+        # 4. Return to NovaVM: Runtime Setup -> Scan Downloads -> Import
+        #    The app verifies ELF headers and copies files into runtime/bin/
     """.trimIndent()
 
-    // -------------------------------------------------------------- 查询
+    // -------------------------------------------------------------- Queries
 
-    /** 按 id 取一条目录项。 */
+    /** Look up a catalog entry by its id. */
     fun itemById(id: String): RuntimePackageItem? = items.firstOrNull { it.id == id }
 
-    /** 全部可下载项（当前与 [items] 一致，保留以表达语义）。 */
+    /** All downloadable entries (currently identical to [items], retained for semantic clarity). */
     val downloadItems: List<RuntimePackageItem>
         get() = items
 
-    /** 清单总下载体积（MB），用于界面上的“全部下载”提示。 */
+    /** Total approximate download size in MB, used for the "Download All" prompt. */
     val totalApproxSizeMb: Int
         get() = items.sumOf { it.approxSizeMb }
 
-    /** 种类的中文文案。 */
+    /** Display label for a [RuntimeAssetKind]. */
     fun kindLabel(kind: RuntimeAssetKind): String = when (kind) {
-        RuntimeAssetKind.QEMU_AARCH64 -> "QEMU ARM64 模拟器"
-        RuntimeAssetKind.QEMU_X86_64 -> "QEMU x86_64 模拟器"
-        RuntimeAssetKind.UEFI_FIRMWARE -> "UEFI 固件"
-        RuntimeAssetKind.RUNTIME_BUNDLE -> "运行时包"
+        RuntimeAssetKind.QEMU_AARCH64 -> "QEMU ARM64 Emulator"
+        RuntimeAssetKind.QEMU_X86_64 -> "QEMU x86_64 Emulator"
+        RuntimeAssetKind.UEFI_FIRMWARE -> "UEFI Firmware"
+        RuntimeAssetKind.RUNTIME_BUNDLE -> "Runtime Bundle"
     }
 
-    // -------------------------------------------------------------- 扫描
+    // -------------------------------------------------------------- Scanning
 
-    /** 单次扫描返回的候选上限，避免把下载目录里上千个文件全塞给界面。 */
+    /** Maximum candidates returned per scan to avoid flooding the UI from large download folders. */
     const val MAX_SCAN_RESULTS: Int = 32
 
     /**
-     * 每个搜索目录向下递归的层数。
+     * Maximum recursion depth per search directory.
      *
-     * 1 = 只看目录本身；3 = 目录本身 + 两层子目录（足以覆盖 `Download/qemu/bin/` 这种解包结构）。
+     * 1 = directory itself only; 3 = directory + two levels of subdirectories
+     * (enough to cover unpacked layouts like `Download/qemu/bin/`).
      */
     const val MAX_SCAN_DEPTH: Int = 3
 
     /**
-     * 纯校验用的 [RuntimeSetupManager] 实例。
+     * Verification-only [RuntimeSetupManager] instance.
      *
-     * 只借它的 [RuntimeSetupManager.isValidElfBinary] 读文件头魔数，
-     * 不会创建任何目录，也不会碰 rootDir 下的内容。
+     * Used solely for [RuntimeSetupManager.isValidElfBinary] to inspect header magic bytes;
+     * never creates directories or touches files under rootDir.
      */
     private val elfVerifier: RuntimeSetupManager by lazy {
         val probeRoot = File(System.getProperty("java.io.tmpdir") ?: ".", "novavm-elf-probe")
@@ -203,19 +206,19 @@ object RuntimeCatalog {
     }
 
     /**
-     * 在给定的若干目录里查找现成的运行时组件。
+     * Scans the given directories for existing runtime components.
      *
-     * 典型搜索范围：`/sdcard/Download`、`/data/data/com.termux/files/usr/bin`、
-     * 应用外部文件目录、用户自己挑的文件夹。
+     * Typical search paths: `/sdcard/Download`, `/data/data/com.termux/files/usr/bin`,
+     * app external files directory, or user-selected folders.
      *
-     * 行为约定：
-     * - 目录不存在、无权限（`listFiles()` 返回 null 或抛异常）一律静默跳过，绝不让调用方崩在扫描上；
-     * - 只认 [RuntimeSetupManager.ALLOWED_NAMES] 里的文件名；
-     * - 可执行文件必须通过 ELF 头校验，固件只要非空即可；
-     * - 同名文件只保留体积最大的那个（更可能是完整的那份）；
-     * - 结果按 [DiscoveredRuntimeFile.targetName] 排序，最多 [MAX_SCAN_RESULTS] 条。
+     * Contract:
+     * - Missing or unreadable directories (`listFiles()` returns null or throws) are silently skipped;
+     * - Only file names in [RuntimeSetupManager.ALLOWED_NAMES] are recognized;
+     * - Executables must pass ELF header validation; firmware only needs to be non-empty;
+     * - Duplicate names keep the largest file (most likely the complete copy);
+     * - Results are sorted by [DiscoveredRuntimeFile.targetName], capped at [MAX_SCAN_RESULTS].
      *
-     * @param searchDirs 待扫描目录，允许重复、允许不存在、允许不可读。
+     * @param searchDirs Directories to scan; duplicates, missing, or unreadable paths are allowed.
      */
     fun scanDirectoriesForRuntime(searchDirs: List<File>): List<DiscoveredRuntimeFile> {
         val found = LinkedHashMap<String, DiscoveredRuntimeFile>()
@@ -236,7 +239,7 @@ object RuntimeCatalog {
                     if (found.size >= MAX_SCAN_RESULTS) return@forEach
                     val name = child.name
                     if (name !in RuntimeSetupManager.ALLOWED_NAMES) {
-                        // 目录本身可能还藏着组件，深度未到上限就继续往下走。
+                        // Subdirectories may still contain assets; keep descending while under the depth limit.
                         if (depth < MAX_SCAN_DEPTH && isReadableDirectory(child)) {
                             pending.addLast(child to depth + 1)
                         }
@@ -256,7 +259,7 @@ object RuntimeCatalog {
 
     // ------------------------------------------------------------- helpers
 
-    /** 校验单个文件是否可用，通过则包装成 [DiscoveredRuntimeFile]。 */
+    /** Validates a single file and wraps it as a [DiscoveredRuntimeFile] if usable. */
     private fun buildCandidate(file: File): DiscoveredRuntimeFile? {
         val name = file.name
         if (name !in RuntimeSetupManager.ALLOWED_NAMES) return null
@@ -265,7 +268,7 @@ object RuntimeCatalog {
         val size = file.length()
         if (size <= 0L) return null
 
-        // 固件只要求非空；QEMU 程序必须真的是 ELF。
+        // Firmware only needs to be non-empty; QEMU binaries must be valid ELF files.
         if (name in RuntimeSetupManager.EXECUTABLE_NAMES && !elfVerifier.isValidElfBinary(file)) {
             return null
         }
@@ -275,7 +278,7 @@ object RuntimeCatalog {
     private fun isReadableDirectory(dir: File): Boolean =
         runCatching { dir.isDirectory && dir.canRead() }.getOrDefault(false)
 
-    /** 无权限或 IO 异常时直接返回空列表，交给上层跳过。 */
+    /** Returns an empty list on permission or I/O errors so the caller skips the directory. */
     private fun listFilesOrEmpty(dir: File): List<File> =
         runCatching { dir.listFiles()?.toList() }.getOrNull().orEmpty()
 

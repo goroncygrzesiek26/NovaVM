@@ -379,7 +379,7 @@ class VirtualGpsEngineTest {
     fun `location presets expose seven curated teleport targets`() {
         assertEquals(7, LocationPresets.all.size)
         assertEquals(7, LocationPresets.names.toSet().size)
-        assertEquals("北京 · 天安门", LocationPresets.beijingTiananmen.presetName)
+        assertEquals("Beijing · Tiananmen", LocationPresets.beijingTiananmen.presetName)
         assertEquals(39.9042, LocationPresets.beijingTiananmen.latitude, 0.0)
         assertEquals(116.4074, LocationPresets.beijingTiananmen.longitude, 0.0)
         assertEquals(31.2397, LocationPresets.shanghaiLujiazui.latitude, 0.0)
@@ -396,7 +396,7 @@ class VirtualGpsEngineTest {
         assertEquals(-0.1246, LocationPresets.londonBigBen.longitude, 0.0)
         assertEquals(
             LocationPresets.londonBigBen,
-            LocationPresets.byName("伦敦 · 大本钟")
+            LocationPresets.byName("London · Big Ben")
         )
         assertEquals(LocationPresets.beijingTiananmen, LocationPresets.byName("unknown"))
         assertEquals(7, LocationPresets.points.size)
@@ -443,7 +443,7 @@ class VirtualGpsEngineTest {
         val root = temp.newFolder("round-trip")
         val repository = VmRepository(root)
         val config = gpsConfig(latitude = 35.6595, longitude = 139.7004).copy(
-            presetName = "东京 · 涩谷",
+            presetName = "Tokyo · Shibuya",
             mode = VirtualLocationMode.ROUTE_WALK,
             routeWaypoints = listOf(
                 GeoPoint(35.6595, 139.7004, 40.0, "start"),
@@ -554,7 +554,7 @@ class VirtualGpsEngineTest {
 
         backend.buildLaunchCommand(profile(), capabilities)
         assertTrue(messages.any { it.contains("virtual GPS enabled") })
-        assertTrue(messages.any { it.contains("北京 · 天安门") })
+        assertTrue(messages.any { it.contains("Beijing · Tiananmen") })
 
         messages.clear()
         backend.buildLaunchCommand(profile(gps = gpsConfig(enabled = false)), capabilities)
@@ -632,9 +632,9 @@ class VirtualGpsEngineTest {
         assertEquals(GeoPoint(51.5007, -0.1246, 43.5, config.presetName), config.geoPoint)
         assertEquals("51.500700, -0.124600", config.geoPoint.toString())
 
-        val moved = config.withCoordinates(40.7580, -73.9855, "纽约 · 时代广场")
+        val moved = config.withCoordinates(40.7580, -73.9855, "New York · Times Square")
         assertEquals(40.7580, moved.latitude, 0.0)
-        assertEquals("纽约 · 时代广场", moved.presetName)
+        assertEquals("New York · Times Square", moved.presetName)
         assertEquals(config.altitude, moved.altitude, 0.0)
     }
 

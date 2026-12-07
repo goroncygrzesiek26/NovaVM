@@ -10,14 +10,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 纯 JVM 单测：覆盖「息屏挂机保活 + 截图命名」这两个 helper 的可测部分。
+ * Pure JVM unit tests covering the testable portions of the screen-off keep-alive and
+ * screenshot naming helpers.
  *
- * 只断言不依赖 Android 运行时 / 文件系统的纯逻辑：
- *  * [VmScreenshotHelper.buildScreenshotFileName] 的清洗规则与时间戳格式；
- *  * [KeepAliveService] 的 companion 常量与初始 [KeepAliveService.isRunning] 状态。
+ * Only asserts pure logic independent of the Android runtime or filesystem:
+ *  * [VmScreenshotHelper.buildScreenshotFileName] sanitization rules and timestamp formatting;
+ *  * [KeepAliveService] companion constants and initial [KeepAliveService.isRunning] state.
  *
- * 时间戳统一用 `1_700_000_000_000L`（= 2023-11-14T22:13:20Z），
- * 期望文件名因此完全确定，不受本机时区影响。
+ * Timestamps are pinned to `1_700_000_000_000L` (= 2023-11-14T22:13:20Z) so expected
+ * filenames are completely deterministic and independent of the host timezone.
  */
 class VmosFeatureHelpersTest {
 
@@ -26,12 +27,12 @@ class VmosFeatureHelpersTest {
         const val FIXED_TS = 1_700_000_000_000L
         const val FIXED_STAMP = "20231114_221320"
 
-        /** 2025-01-01T00:00:00Z，用于验证不同时间戳不产生同名文件。 */
+        /** 2025-01-01T00:00:00Z, used to verify different timestamps yield distinct filenames. */
         const val NEW_YEAR_TS = 1_735_689_600_000L
         const val NEW_YEAR_STAMP = "20250101_000000"
     }
 
-    // --------------------------------------------------------- 文件名清洗
+    // --------------------------------------------------------- Filename sanitization
 
     @Test
     fun `spaces become single underscores`() {
@@ -39,7 +40,7 @@ class VmosFeatureHelpersTest {
             "NovaVM_Pixel_7_Pro_$FIXED_STAMP.png",
             VmScreenshotHelper.buildScreenshotFileName("Pixel 7 Pro", FIXED_TS)
         )
-        // 连续空白折叠成一个下划线，不会留下 `Pixel__7`。
+        // Consecutive whitespace collapses into a single underscore, never leaving `Pixel__7`.
         assertEquals(
             "NovaVM_Pixel_7_Pro_$FIXED_STAMP.png",
             VmScreenshotHelper.buildScreenshotFileName("Pixel   7\tPro", FIXED_TS)
@@ -47,15 +48,15 @@ class VmosFeatureHelpersTest {
     }
 
     @Test
-    fun `chinese characters are preserved verbatim`() {
+    fun `unicode characters are preserved verbatim`() {
         assertEquals(
-            "NovaVM_我的虚拟机_$FIXED_STAMP.png",
-            VmScreenshotHelper.buildScreenshotFileName("我的虚拟机", FIXED_TS)
+            "NovaVM_\u6211\u7684\u865A\u62DF\u673A_$FIXED_STAMP.png",
+            VmScreenshotHelper.buildScreenshotFileName("\u6211\u7684\u865A\u62DF\u673A", FIXED_TS)
         )
-        // 中英混排 + 全角空格同样安全。
+        // Mixed Unicode + ASCII + ideographic space (U+3000) is also safe.
         assertEquals(
-            "NovaVM_工作机_Android_14_$FIXED_STAMP.png",
-            VmScreenshotHelper.buildScreenshotFileName("工作机\u3000Android 14", FIXED_TS)
+            "NovaVM_\u5DE5\u4F5C\u673A_Android_14_$FIXED_STAMP.png",
+            VmScreenshotHelper.buildScreenshotFileName("\u5DE5\u4F5C\u673A\u3000Android 14", FIXED_TS)
         )
     }
 
@@ -65,7 +66,7 @@ class VmosFeatureHelpersTest {
             "NovaVM_a_b_c_$FIXED_STAMP.png",
             VmScreenshotHelper.buildScreenshotFileName("a/b\\c", FIXED_TS)
         )
-        // 只由分隔符组成时片段会被清空，回落到 `vm`。
+        // A name consisting only of separators collapses to empty and falls back to `vm`.
         assertEquals(
             "NovaVM_vm_$FIXED_STAMP.png",
             VmScreenshotHelper.buildScreenshotFileName("///", FIXED_TS)
@@ -126,7 +127,7 @@ class VmosFeatureHelpersTest {
             "NovaVM_${"x".repeat(VmScreenshotHelper.MAX_NAME_LENGTH)}_$FIXED_STAMP.png",
             fileName
         )
-        // 截断后不能以 `_` 或 `.` 收尾，避免拼出双下划线。
+        // After truncation, must not end with `_` or `.` so we never produce double underscores.
         assertFalse(slug.endsWith("_"))
         assertFalse(slug.endsWith("."))
     }
@@ -137,10 +138,10 @@ class VmosFeatureHelpersTest {
         assertTrue(fileName.startsWith("${VmScreenshotHelper.FILE_PREFIX}_"))
         assertTrue(fileName.endsWith(".png"))
         assertTrue(
-            "时间戳应为 yyyyMMdd_HHmmss: $fileName",
+            "Timestamp should match yyyyMMdd_HHmmss: $fileName",
             Regex("""^NovaVM_.+_\d{8}_\d{6}\.png$""").matches(fileName)
         )
-        // 冒号/斜杠是文件系统禁区，名称里绝不能出现。
+        // Colons and slashes are forbidden on filesystems and must never appear.
         assertFalse(fileName.contains(":"))
         assertFalse(fileName.contains("/"))
         assertFalse(fileName.contains("\\"))
@@ -156,27 +157,27 @@ class VmosFeatureHelpersTest {
             VmScreenshotHelper.buildScreenshotFileName("vm", FIXED_TS),
             VmScreenshotHelper.buildScreenshotFileName("vm", NEW_YEAR_TS)
         )
-        // 同一毫秒重复截图 -> 同名（调用方如需并存应自行追加序号）。
+        // Repeated captures within the same millisecond yield the same name (callers add suffixes if needed).
         assertEquals(
             VmScreenshotHelper.buildScreenshotFileName("vm", FIXED_TS),
             VmScreenshotHelper.buildScreenshotFileName("vm", FIXED_TS)
         )
     }
 
-    // --------------------------------------------- KeepAliveService 初始状态
+    // --------------------------------------------- KeepAliveService initial state
 
     @Test
     fun `keep alive service starts in the not running state`() {
         assertTrue(KeepAliveService.isRunning is StateFlow<*>)
-        assertFalse("服务未被启动前 isRunning 必须为 false", KeepAliveService.isRunning.value)
+        assertFalse("isRunning must be false before the service is started", KeepAliveService.isRunning.value)
     }
 
     @Test
     fun `keep alive constants match the notification contract`() {
         assertEquals("novavm_keepalive", KeepAliveService.CHANNEL_ID)
         assertEquals("NovaVM:KeepAlive", KeepAliveService.WAKE_LOCK_TAG)
-        assertEquals("NovaVM 息屏挂机运行中", KeepAliveService.NOTIFICATION_TITLE)
-        assertTrue(KeepAliveService.NOTIFICATION_TITLE.contains("息屏挂机"))
+        assertEquals("NovaVM Keep-Alive Active", KeepAliveService.NOTIFICATION_TITLE)
+        assertTrue(KeepAliveService.NOTIFICATION_TITLE.contains("Keep-Alive"))
         assertTrue(KeepAliveService.WAKE_LOCK_TIMEOUT_MS > 0L)
         assertEquals(
             "com.novavm.app.extra.RUNNING_VM_COUNT",

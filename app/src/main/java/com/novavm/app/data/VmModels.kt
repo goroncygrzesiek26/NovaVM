@@ -315,7 +315,7 @@ data class GeoPoint(
 @Serializable
 data class VirtualLocationConfig(
     val enabled: Boolean = false,
-    val presetName: String = "北京 · 天安门",
+    val presetName: String = "Beijing · Tiananmen",
     val latitude: Double = 39.9042,
     val longitude: Double = 116.4074,
     val altitude: Double = 43.5,
@@ -353,13 +353,13 @@ object LocationPresets {
             altitude = alt
         )
 
-    val beijingTiananmen: VirtualLocationConfig = preset("北京 · 天安门", 39.9042, 116.4074, 43.5)
-    val shanghaiLujiazui: VirtualLocationConfig = preset("上海 · 陆家嘴", 31.2397, 121.4998, 4.0)
-    val shenzhenNanshan: VirtualLocationConfig = preset("深圳 · 南山科技园", 22.5404, 113.9445, 12.0)
-    val tokyoShibuya: VirtualLocationConfig = preset("东京 · 涩谷", 35.6595, 139.7004, 40.0)
-    val sanFranciscoApplePark: VirtualLocationConfig = preset("旧金山 · Apple Park", 37.3346, -122.0090, 30.0)
-    val newYorkTimesSquare: VirtualLocationConfig = preset("纽约 · 时代广场", 40.7580, -73.9855, 10.0)
-    val londonBigBen: VirtualLocationConfig = preset("伦敦 · 大本钟", 51.5007, -0.1246, 15.0)
+    val beijingTiananmen: VirtualLocationConfig = preset("Beijing · Tiananmen", 39.9042, 116.4074, 43.5)
+    val shanghaiLujiazui: VirtualLocationConfig = preset("Shanghai · Lujiazui", 31.2397, 121.4998, 4.0)
+    val shenzhenNanshan: VirtualLocationConfig = preset("Shenzhen · Nanshan Tech Park", 22.5404, 113.9445, 12.0)
+    val tokyoShibuya: VirtualLocationConfig = preset("Tokyo · Shibuya", 35.6595, 139.7004, 40.0)
+    val sanFranciscoApplePark: VirtualLocationConfig = preset("San Francisco · Apple Park", 37.3346, -122.0090, 30.0)
+    val newYorkTimesSquare: VirtualLocationConfig = preset("New York · Times Square", 40.7580, -73.9855, 10.0)
+    val londonBigBen: VirtualLocationConfig = preset("London · Big Ben", 51.5007, -0.1246, 15.0)
 
     val all: List<VirtualLocationConfig> = listOf(
         beijingTiananmen,
@@ -420,17 +420,17 @@ data class VmProfile(
     val createdAtEpochMs: Long = System.currentTimeMillis(),
     val snapshots: List<VmSnapshot> = emptyList(),
     /**
-     * 用户自定义的宿主机 → 客户机端口转发规则。
+     * User-defined host -> guest port forwarding rules.
      *
-     * 默认空列表，所以旧版本写下的 `profile.json` 无需迁移即可继续解码；
-     * 只有「已启用且端口合法」的规则才会真正进入 QEMU 的
-     * `-netdev user,hostfwd=...` 参数（见 [activePortForwards]）。
+     * Defaults to an empty list so `profile.json` written by older builds
+     * continues to decode without migration. Only enabled rules with valid
+     * ports are passed to QEMU's `-netdev user,hostfwd=...` (see [activePortForwards]).
      */
     val portForwards: List<PortForwardRule> = emptyList()
 ) {
     val displayName: String get() = name.ifBlank { id }
 
-    /** 真正会写进 QEMU 命令行的端口转发规则（已启用且端口合法）。 */
+    /** Port forwarding rules actually emitted to the QEMU command line (enabled and valid). */
     val activePortForwards: List<PortForwardRule>
         get() = portForwards.filter { it.enabled && it.isValid() }
 
@@ -508,17 +508,17 @@ data class RomCatalogItem(
     val license: String,
     val approxSizeMb: Long,
     val requiresKvm: Boolean = false,
-    /** 备用直链：主 [downloadUrl] 返回 HTML 页面或超时时自动回退到这里。 */
+    /** Fallback direct URL used when [downloadUrl] returns an HTML page or times out. */
     val mirrorUrl: String = "",
-    /** 期望落盘的文件名（含扩展名）；为空时由下载器从 URL 末段推断。 */
+    /** Expected saved filename (including extension); inferred from the URL if blank. */
     val fileName: String = "",
-    /** 前台展示标签，例如“推荐”“清华镜像”“ARM64”。 */
+    /** Display tags shown in the UI, e.g. "Recommended", "USTC Mirror", "ARM64". */
     val tags: List<String> = emptyList(),
     /**
-     * 额外的备用直链，按「阿里云 → USTC → 官方 → TUNA」的顺序依次兜底。
+     * Additional fallback direct URLs tried in order (Aliyun -> USTC -> Official -> TUNA).
      *
-     * 与 [mirrorUrl] 的区别只是语义：`mirrorUrl` 是历史上的单镜像字段，这里可以放
-     * 任意多个。放在最后并带默认值，所以旧版目录 JSON（没有该字段）能原样解码。
+     * Semantically extends the legacy single [mirrorUrl] field with an arbitrary list.
+     * Placed last with a default value so older catalog JSON files decode seamlessly.
      */
     val extraMirrors: List<String> = emptyList()
 )

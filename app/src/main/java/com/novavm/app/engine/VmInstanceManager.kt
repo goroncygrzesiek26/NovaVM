@@ -60,9 +60,9 @@ class VmInstanceManager(
     private val clock: () -> Long = System::currentTimeMillis,
     private val consoleLimit: Int = 400,
     /**
-     * 可选的运行时安装器。传进来之后，`filesDir/runtime/bin/` 里用户自行导入的
-     * QEMU 可执行文件会被自动识别并作为启动命令的第一个参数；为空时退回按名称
-     * 从 PATH 解析（即原有行为，单元测试默认不受影响）。
+     * Optional runtime setup manager. When supplied, user-imported QEMU executables under
+     * `filesDir/runtime/bin/` are automatically resolved as argv[0]; when null, resolution
+     * falls back to PATH lookup (preserving default behavior for unit tests).
      */
     private val runtimeSetup: RuntimeSetupManager? = null
 ) {
@@ -257,11 +257,11 @@ class VmInstanceManager(
     }
 
     /**
-     * 用户导入的 QEMU 可执行文件绝对路径。
+     * Absolute path of a user-imported QEMU executable.
      *
-     * 命中 `runtime/bin/qemu-system-<arch>` 时返回其绝对路径，这样启动命令不再
-     * 依赖 PATH；运行时尚未导入（或安装器未注入）时返回 null，[QemuBackend]
-     * 便退回按架构名解析。
+     * Returns the absolute path when `runtime/bin/qemu-system-<arch>` is present so the launch
+     * command does not depend on PATH; returns null if not imported (or when no setup manager is
+     * injected), causing [QemuBackend] to fall back to resolving by architecture binary name.
      */
     fun resolveQemuBinary(profile: VmProfile): String? =
         runCatching { runtimeSetup?.resolveQemuBinary(profile.architecture) }.getOrNull()

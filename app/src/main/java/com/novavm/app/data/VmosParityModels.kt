@@ -59,7 +59,7 @@ object OneKeyNewDeviceGenerator {
     private const val WIFI_SUFFIX_ALPHABET = "0123456789ABCDEF"
 
     val chinaMobile = CarrierPreset(
-        displayName = "中国移动",
+        displayName = "China Mobile",
         mccMnc = "46000",
         imsiPrefix = "46000",
         iccidPrefix = "898600",
@@ -73,7 +73,7 @@ object OneKeyNewDeviceGenerator {
     )
 
     val chinaUnicom = CarrierPreset(
-        displayName = "中国联通",
+        displayName = "China Unicom",
         mccMnc = "46001",
         imsiPrefix = "46001",
         iccidPrefix = "898601",
@@ -86,7 +86,7 @@ object OneKeyNewDeviceGenerator {
     )
 
     val chinaTelecom = CarrierPreset(
-        displayName = "中国电信",
+        displayName = "China Telecom",
         mccMnc = "46003",
         imsiPrefix = "46003",
         iccidPrefix = "898603",

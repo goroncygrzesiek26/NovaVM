@@ -46,34 +46,34 @@ class RomRepository(
         val QCOW2_MAGIC = byteArrayOf(0x51, 0x46, 0x49, 0xFB.toByte())
 
         fun builtInCatalog(): List<RomCatalogItem> = listOf(
-            // ------------------------------------------------------------ 安卓
+            // ------------------------------------------------------------ Android
             RomCatalogItem(
                 id = "android-x86-9",
                 name = "Android-x86",
                 version = "9.0-r2",
                 architecture = VmArchitecture.X86_64,
-                category = "安卓",
-                description = "主线 Android-x86 桌面版，支持 VirtIO GPU 硬件加速，开箱即用。",
+                category = "Android",
+                description = "Mainline Android-x86 desktop edition with VirtIO GPU hardware acceleration, ready out of the box.",
                 downloadUrl = "https://sourceforge.net/projects/android-x86/files/Release%209.0/android-x86_64-9.0-r2.iso/download",
                 sourceUrl = "https://www.android-x86.org/",
                 license = "GPL-2.0 / Apache-2.0",
                 approxSizeMb = 921,
                 fileName = "android-x86_64-9.0-r2.iso",
-                // SourceForge 的 `/download` 先落到镜像选择页，downloads 主机则是纯文件
-                // 响应；两条一起挂上，页面跳转被墙时还能直接拿到文件。
+                // SourceForge `/download` lands on a mirror selector page, while the
+                // downloads host serves the raw file directly; keep both as fallbacks.
                 extraMirrors = listOf(
                     "https://downloads.sourceforge.net/project/android-x86/" +
                         "Release%209.0/android-x86_64-9.0-r2.iso"
                 ),
-                tags = listOf("推荐", "桌面安卓", "VirtIO")
+                tags = listOf("Recommended", "Desktop Android", "VirtIO")
             ),
             RomCatalogItem(
                 id = "android-x86-8",
                 name = "Android-x86",
                 version = "8.1-r6",
                 architecture = VmArchitecture.X86_64,
-                category = "安卓",
-                description = "Android 8.1 桌面版，体积更小，对老硬件与低内存更宽容。",
+                category = "Android",
+                description = "Android 8.1 desktop edition with a smaller footprint, forgiving on older hardware and lower RAM.",
                 downloadUrl = "https://sourceforge.net/projects/android-x86/files/Release%208.1/android-x86_64-8.1-r6.iso/download",
                 sourceUrl = "https://www.android-x86.org/",
                 license = "GPL-2.0 / Apache-2.0",
@@ -83,15 +83,15 @@ class RomRepository(
                     "https://downloads.sourceforge.net/project/android-x86/" +
                         "Release%208.1/android-x86_64-8.1-r6.iso"
                 ),
-                tags = listOf("轻量兼容")
+                tags = listOf("Lightweight")
             ),
             RomCatalogItem(
                 id = "android-x86-7",
                 name = "Android-x86",
                 version = "7.1-r5",
                 architecture = VmArchitecture.X86_64,
-                category = "安卓",
-                description = "Android 7.1 版本，资源占用最低的一档，适合只跑单个应用的老设备。",
+                category = "Android",
+                description = "Android 7.1 release with the lowest resource usage, suitable for older devices running a single app.",
                 downloadUrl = "https://sourceforge.net/projects/android-x86/files/Release%207.1/android-x86_64-7.1-r5.iso/download",
                 sourceUrl = "https://www.android-x86.org/",
                 license = "GPL-2.0 / Apache-2.0",
@@ -101,219 +101,219 @@ class RomRepository(
                     "https://downloads.sourceforge.net/project/android-x86/" +
                         "Release%207.1/android-x86_64-7.1-r5.iso"
                 ),
-                tags = listOf("最低配置", "老设备")
+                tags = listOf("Low Spec", "Legacy")
             ),
             RomCatalogItem(
                 id = "aosp-gsi-13",
                 name = "AOSP GSI",
                 version = "ci-20250415 (TrebleDroid)",
                 architecture = VmArchitecture.ARM64,
-                category = "安卓",
-                description = "TrebleDroid 维护的 AOSP 通用系统镜像（GSI），无任何第三方改动，" +
-                    "arm64 ab 分区，可直接在 ARM64 virt 虚拟主板上启动。",
+                category = "Android",
+                description = "Vanilla AOSP Generic System Image (GSI) maintained by TrebleDroid, " +
+                    "arm64 A/B partition layout, boots directly on an ARM64 virt board.",
                 downloadUrl = "https://github.com/TrebleDroid/treble_experimentations/releases/download/ci-20250415/system-td-arm64-ab-vanilla.img.xz",
                 sourceUrl = "https://github.com/TrebleDroid/treble_experimentations",
                 license = "Apache-2.0",
                 approxSizeMb = 780,
                 fileName = "system-td-arm64-ab-vanilla.img.xz",
-                tags = listOf("ARM64", "纯净 AOSP")
+                tags = listOf("ARM64", "Vanilla AOSP")
             ),
 
-            // -------------------------------------------------------- 轻量 Linux
+            // -------------------------------------------------------- Lightweight Linux
             RomCatalogItem(
                 id = "alpine-arm64",
                 name = "Alpine Linux",
                 version = "3.20.3 Standard",
                 architecture = VmArchitecture.ARM64,
-                category = "轻量 Linux",
-                description = "musl 版 Linux 发行版，官方 CDN 直链，两三百 MB 内启动完成，适合控制台虚拟机。",
+                category = "Lightweight Linux",
+                description = "musl-based Linux distribution via official CDN, boots in under 300 MB, ideal for console VMs.",
                 downloadUrl = "https://dl-cdn.alpinelinux.org/alpine/v3.20/releases/aarch64/alpine-standard-3.20.3-aarch64.iso",
                 sourceUrl = "https://gitlab.alpinelinux.org/alpine/aports",
                 license = "MIT",
                 approxSizeMb = 190,
                 fileName = "alpine-standard-3.20.3-aarch64.iso",
-                tags = listOf("极速启动", "推荐", "官方 CDN")
+                tags = listOf("Fast Boot", "Recommended", "Official CDN")
             ),
             RomCatalogItem(
                 id = "alpine-x86_64",
                 name = "Alpine Linux",
                 version = "3.20.3 Virt",
                 architecture = VmArchitecture.X86_64,
-                category = "轻量 Linux",
-                description = "Alpine 的 virt 版本，专为虚拟化裁剪，无多余固件与驱动。",
+                category = "Lightweight Linux",
+                description = "Alpine virt edition trimmed specifically for virtualization without unnecessary firmware or drivers.",
                 downloadUrl = "https://dl-cdn.alpinelinux.org/alpine/v3.20/releases/x86_64/alpine-virt-3.20.3-x86_64.iso",
                 sourceUrl = "https://gitlab.alpinelinux.org/alpine/aports",
                 license = "MIT",
                 approxSizeMb = 62,
                 fileName = "alpine-virt-3.20.3-x86_64.iso",
-                tags = listOf("极速启动", "官方 CDN")
+                tags = listOf("Fast Boot", "Official CDN")
             ),
             RomCatalogItem(
                 id = "tinycore-x86_64",
                 name = "Tiny Core Linux",
                 version = "15.0 (CorePure64)",
                 architecture = VmArchitecture.X86_64,
-                category = "轻量 Linux",
-                description = "仅 24 MB 的完整图形桌面系统，全部跑在内存里，秒级启动。",
+                category = "Lightweight Linux",
+                description = "Complete graphical desktop OS in just 24 MB, runs entirely in RAM and boots in seconds.",
                 downloadUrl = "http://tinycorelinux.net/15.x/x86_64/release/CorePure64-15.0.iso",
                 sourceUrl = "http://tinycorelinux.net/",
                 license = "GPL-2.0",
                 approxSizeMb = 24,
                 mirrorUrl = "http://distro.ibiblio.org/tinycorelinux/15.x/x86_64/release/CorePure64-15.0.iso",
                 fileName = "CorePure64-15.0.iso",
-                tags = listOf("仅 24MB", "图形桌面")
+                tags = listOf("24 MB Only", "Desktop GUI")
             ),
             RomCatalogItem(
                 id = "debian-arm64",
                 name = "Debian GNU/Linux",
                 version = "12 (bookworm) Cloud",
                 architecture = VmArchitecture.ARM64,
-                category = "轻量 Linux",
-                description = "Debian 12 官方云镜像（QCOW2），预装内核与 cloud-init，中科大镜像直出。",
+                category = "Lightweight Linux",
+                description = "Official Debian 12 cloud image (QCOW2) with pre-installed kernel and cloud-init, served from USTC mirror.",
                 downloadUrl = "https://mirrors.ustc.edu.cn/debian-cdimage/cloud/bookworm/latest/debian-12-generic-arm64.qcow2",
                 sourceUrl = "https://www.debian.org/",
                 license = "DFSG / GPL",
                 approxSizeMb = 380,
                 fileName = "debian-12-generic-arm64.qcow2",
-                tags = listOf("QCOW2", "开箱即用", "中科大镜像")
+                tags = listOf("QCOW2", "Ready to Boot", "USTC Mirror")
             ),
             RomCatalogItem(
                 id = "debian-x86_64",
                 name = "Debian GNU/Linux",
                 version = "12 (bookworm) Cloud",
                 architecture = VmArchitecture.X86_64,
-                category = "轻量 Linux",
-                description = "Debian 12 官方云镜像（QCOW2），适用于 x86_64 VirtIO 虚拟主板。",
+                category = "Lightweight Linux",
+                description = "Official Debian 12 cloud image (QCOW2) for x86_64 VirtIO virtual boards.",
                 downloadUrl = "https://mirrors.ustc.edu.cn/debian-cdimage/cloud/bookworm/latest/debian-12-generic-amd64.qcow2",
                 sourceUrl = "https://www.debian.org/",
                 license = "DFSG / GPL",
                 approxSizeMb = 390,
                 fileName = "debian-12-generic-amd64.qcow2",
-                tags = listOf("QCOW2", "开箱即用", "中科大镜像")
+                tags = listOf("QCOW2", "Ready to Boot", "USTC Mirror")
             ),
             RomCatalogItem(
                 id = "debian-13-x86_64",
                 name = "Debian GNU/Linux",
                 version = "13 (trixie) Cloud",
                 architecture = VmArchitecture.X86_64,
-                category = "轻量 Linux",
-                description = "Debian 13 官方云镜像（QCOW2），更新的内核与软件栈，中科大镜像直出。",
+                category = "Lightweight Linux",
+                description = "Official Debian 13 cloud image (QCOW2) with a newer kernel and software stack, served from USTC mirror.",
                 downloadUrl = "https://mirrors.ustc.edu.cn/debian-cdimage/cloud/trixie/latest/debian-13-generic-amd64.qcow2",
                 sourceUrl = "https://www.debian.org/",
                 license = "DFSG / GPL",
                 approxSizeMb = 400,
                 fileName = "debian-13-generic-amd64.qcow2",
-                tags = listOf("QCOW2", "新内核", "中科大镜像")
+                tags = listOf("QCOW2", "Newer Kernel", "USTC Mirror")
             ),
             RomCatalogItem(
                 id = "ubuntu-arm64",
                 name = "Ubuntu Server",
                 version = "24.04 LTS (Noble)",
                 architecture = VmArchitecture.ARM64,
-                category = "轻量 Linux",
-                description = "Ubuntu 24.04 LTS 云镜像，官方长期支持五年，预置内核与 cloud-init。",
+                category = "Lightweight Linux",
+                description = "Ubuntu 24.04 LTS cloud image with 5-year support, pre-installed kernel, and cloud-init.",
                 downloadUrl = "https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-arm64.img",
                 sourceUrl = "https://cloud-images.ubuntu.com/noble/current/",
-                license = "GPL-3.0 / Ubuntu 组件许可",
+                license = "GPL-3.0 / Ubuntu Component Licenses",
                 approxSizeMb = 620,
                 mirrorUrl = "https://mirrors.ustc.edu.cn/ubuntu-cloud-images/noble/current/noble-server-cloudimg-arm64.img",
                 fileName = "noble-server-cloudimg-arm64.img",
-                tags = listOf("LTS 长期支持", "中科大镜像")
+                tags = listOf("LTS", "USTC Mirror")
             ),
             RomCatalogItem(
                 id = "ubuntu-x86_64",
                 name = "Ubuntu Server",
                 version = "24.04 LTS (Noble)",
                 architecture = VmArchitecture.X86_64,
-                category = "轻量 Linux",
-                description = "Ubuntu 24.04 LTS 云镜像，x86_64 VirtIO 主板直接可用。",
+                category = "Lightweight Linux",
+                description = "Ubuntu 24.04 LTS cloud image ready for x86_64 VirtIO boards.",
                 downloadUrl = "https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img",
                 sourceUrl = "https://cloud-images.ubuntu.com/noble/current/",
-                license = "GPL-3.0 / Ubuntu 组件许可",
+                license = "GPL-3.0 / Ubuntu Component Licenses",
                 approxSizeMb = 640,
                 mirrorUrl = "https://mirrors.ustc.edu.cn/ubuntu-cloud-images/noble/current/noble-server-cloudimg-amd64.img",
                 fileName = "noble-server-cloudimg-amd64.img",
-                tags = listOf("LTS 长期支持", "中科大镜像")
+                tags = listOf("LTS", "USTC Mirror")
             ),
             RomCatalogItem(
                 id = "ubuntu-jammy-arm64",
                 name = "Ubuntu Server",
                 version = "22.04 LTS (Jammy)",
                 architecture = VmArchitecture.ARM64,
-                category = "轻量 Linux",
-                description = "上一代 LTS，软件生态成熟、镜像更小，适合长期跑服务的 ARM64 虚拟机。",
+                category = "Lightweight Linux",
+                description = "Previous LTS release with a mature ecosystem and compact image, great for long-running ARM64 service VMs.",
                 downloadUrl = "https://cloud-images.ubuntu.com/jammy/current/jammy-server-cloudimg-arm64.img",
                 sourceUrl = "https://cloud-images.ubuntu.com/jammy/current/",
-                license = "GPL-3.0 / Ubuntu 组件许可",
+                license = "GPL-3.0 / Ubuntu Component Licenses",
                 approxSizeMb = 680,
                 fileName = "jammy-server-cloudimg-arm64.img",
-                tags = listOf("LTS 长期支持", "生态成熟")
+                tags = listOf("LTS", "Mature")
             ),
             RomCatalogItem(
                 id = "ubuntu-jammy-x86_64",
                 name = "Ubuntu Server",
                 version = "22.04 LTS (Jammy)",
                 architecture = VmArchitecture.X86_64,
-                category = "轻量 Linux",
-                description = "22.04 LTS 的 x86_64 云镜像，兼容性与稳定性优先的选择。",
+                category = "Lightweight Linux",
+                description = "Ubuntu 22.04 LTS x86_64 cloud image prioritizing compatibility and stability.",
                 downloadUrl = "https://cloud-images.ubuntu.com/jammy/current/jammy-server-cloudimg-amd64.img",
                 sourceUrl = "https://cloud-images.ubuntu.com/jammy/current/",
-                license = "GPL-3.0 / Ubuntu 组件许可",
+                license = "GPL-3.0 / Ubuntu Component Licenses",
                 approxSizeMb = 700,
                 fileName = "jammy-server-cloudimg-amd64.img",
-                tags = listOf("LTS 长期支持", "稳定优先")
+                tags = listOf("LTS", "Stable")
             ),
 
-            // ------------------------------------------------------ 开发与安全
+            // ------------------------------------------------------ Dev & Security
             RomCatalogItem(
                 id = "kali-arm64",
                 name = "Kali Linux",
                 version = "2026.3 NetInst",
                 architecture = VmArchitecture.ARM64,
-                category = "开发与安全",
-                description = "Kali 网络安装镜像，按需挑选渗透测试工具，体量比完整版小得多。",
+                category = "Dev & Security",
+                description = "Kali network installer image allowing on-demand selection of pentest tools with a much smaller download.",
                 downloadUrl = "https://cdimage.kali.org/current/kali-linux-2026.3-installer-netinst-arm64.iso",
                 sourceUrl = "https://www.kali.org/get-kali/",
-                license = "GPL-3.0 / 各工具原始许可",
+                license = "GPL-3.0 / Individual Tool Licenses",
                 approxSizeMb = 100,
                 mirrorUrl = "https://mirrors.ustc.edu.cn/kali-images/current/kali-linux-2026.3-installer-netinst-arm64.iso",
                 fileName = "kali-linux-2026.3-installer-netinst-arm64.iso",
-                tags = listOf("安全测试", "ARM64", "中科大镜像")
+                tags = listOf("Security", "ARM64", "USTC Mirror")
             ),
             RomCatalogItem(
                 id = "kali-x86_64",
                 name = "Kali Linux",
                 version = "2026.3 NetInst",
                 architecture = VmArchitecture.X86_64,
-                category = "开发与安全",
-                description = "Kali 网络安装镜像的 x86_64 版本，安装时可自选工具集，装完体积依旧可控。",
+                category = "Dev & Security",
+                description = "Kali network installer image for x86_64; pick only the toolsets you need during setup to keep disk usage compact.",
                 downloadUrl = "https://cdimage.kali.org/current/kali-linux-2026.3-installer-netinst-amd64.iso",
                 sourceUrl = "https://www.kali.org/get-kali/",
-                license = "GPL-3.0 / 各工具原始许可",
+                license = "GPL-3.0 / Individual Tool Licenses",
                 approxSizeMb = 95,
                 mirrorUrl = "https://mirrors.ustc.edu.cn/kali-images/current/kali-linux-2026.3-installer-netinst-amd64.iso",
                 fileName = "kali-linux-2026.3-installer-netinst-amd64.iso",
-                tags = listOf("安全测试", "x86_64", "中科大镜像")
+                tags = listOf("Security", "x86_64", "USTC Mirror")
             ),
             RomCatalogItem(
                 id = "arch-arm64",
                 name = "Arch Linux ARM",
                 version = "aarch64 latest",
                 architecture = VmArchitecture.ARM64,
-                category = "开发与安全",
-                description = "Arch Linux ARM 官方 rootfs 压缩包，滚动更新，适合极客自建环境；" +
-                    "中科大与阿里云双镜像。",
+                category = "Dev & Security",
+                description = "Official Arch Linux ARM rolling-release rootfs tarball for custom environments, " +
+                    "with USTC and Aliyun mirrors.",
                 downloadUrl = "https://mirrors.ustc.edu.cn/archlinuxarm/os/ArchLinuxARM-aarch64-latest.tar.gz",
                 sourceUrl = "https://archlinuxarm.org/",
-                license = "GPL-2.0 及各方许可",
+                license = "GPL-2.0 and others",
                 approxSizeMb = 640,
                 mirrorUrl = "https://mirrors.aliyun.com/archlinuxarm/os/ArchLinuxARM-aarch64-latest.tar.gz",
                 fileName = "ArchLinuxARM-aarch64-latest.tar.gz",
-                tags = listOf("极客滚动", "中科大镜像", "阿里云镜像")
+                tags = listOf("Rolling Release", "USTC Mirror", "Aliyun Mirror")
             )
         )
 
-        /** 目录中已声明 [RomCatalogItem.fileName] 的文件名列表，供“是否已下载”判断复用。 */
+        /** List of non-blank [RomCatalogItem.fileName] values in the catalog, reused for "already downloaded" checks. */
         fun catalogFileNames(items: List<RomCatalogItem> = builtInCatalog()): List<String> =
             items.map { it.fileName }.filter { it.isNotBlank() }
     }

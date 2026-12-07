@@ -230,8 +230,8 @@ class MapProjectionAndRouteTest {
         assertFalse(MapTileSource.OFFLINE_GRID.requiresNetwork)
         assertTrue(MapTileSource.OSM.requiresNetwork)
         assertTrue(MapTileSource.AMAP.requiresNetwork)
-        assertEquals("高德地图", MapTileSource.AMAP.label)
-        assertEquals("离线网格", MapTileSource.OFFLINE_GRID.label)
+        assertEquals("AutoNavi Map", MapTileSource.AMAP.label)
+        assertEquals("Offline Grid", MapTileSource.OFFLINE_GRID.label)
     }
 
     // ------------------------------------------------------------- GeoMath
@@ -561,7 +561,7 @@ class MapProjectionAndRouteTest {
         val legacyJson = """
             {
               "enabled": true,
-              "presetName": "北京 · 天安门",
+              "presetName": "Beijing · Tiananmen",
               "latitude": 39.9042,
               "longitude": 116.4074,
               "altitude": 43.5,
@@ -694,7 +694,7 @@ class MapProjectionAndRouteTest {
             totalMeters = 480.0,
             progressFraction = 0.25f
         )
-        assertEquals("已行进 120m / 总长 480m · 航向 128°", RouteSimulator.progressText(state))
+        assertEquals("Traveled 120m / Total 480m · Bearing 128°", RouteSimulator.progressText(state))
         assertEquals(360.0, state.remainingMeters, 1e-6)
         assertTrue(state.hasRoute)
     }

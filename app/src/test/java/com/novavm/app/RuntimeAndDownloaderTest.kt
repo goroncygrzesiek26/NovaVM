@@ -22,16 +22,16 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 /**
- * 运行时安装器 + 镜像下载器的纯 JVM 测试（不触网）。
+ * Pure JVM tests for the runtime installer and ROM downloader (no network access).
  */
 class RuntimeAndDownloaderTest {
 
     @get:Rule
     val tempFolder = TemporaryFolder()
 
-    // ---------------------------------------------------------------- 样本
+    // ---------------------------------------------------------------- Fixtures
 
-    /** 合法 ELF 头：0x7F 'E' 'L' 'F' + 填充。 */
+    /** Valid ELF header: 0x7F 'E' 'L' 'F' + padding. */
     private val elfBytes: ByteArray
         get() = byteArrayOf(
             0x7F,
@@ -40,7 +40,7 @@ class RuntimeAndDownloaderTest {
             'F'.code.toByte()
         ) + ByteArray(60) { index -> index.toByte() }
 
-    /** 明显不是 ELF 的内容（PE 的 MZ 头）。 */
+    /** Clearly non-ELF payload (PE MZ header). */
     private val garbageBytes: ByteArray
         get() = byteArrayOf(0x4D, 0x5A, 0x00, 0x00) + ByteArray(32)
 
@@ -167,7 +167,7 @@ class RuntimeAndDownloaderTest {
                 "qemu/bin/qemu-system-aarch64" to elfBytes,
                 "qemu/bin/qemu-img_fake" to garbageBytes,
                 "qemu/firmware/edk2-aarch64-code.fd" to firmwareBytes,
-                "qemu/README.txt" to "请忽略我".toByteArray()
+                "qemu/README.txt" to "please ignore me".toByteArray()
             )
         )
 
@@ -227,11 +227,11 @@ class RuntimeAndDownloaderTest {
         assertTrue(File(m.binDir, "qemu-img").isFile)
     }
 
-    // ------------------------------------------------ 下载器纯函数与状态
+    // ------------------------------------------------ Downloader pure helpers & state
 
     @Test
     fun `formatBytes renders binary units`() {
-        assertEquals("未知", RomDownloader.formatBytes(-1L))
+        assertEquals("Unknown", RomDownloader.formatBytes(-1L))
         assertEquals("0 B", RomDownloader.formatBytes(0L))
         assertEquals("512 B", RomDownloader.formatBytes(512L))
         assertEquals("1.0 KB", RomDownloader.formatBytes(1024L))
@@ -244,7 +244,7 @@ class RuntimeAndDownloaderTest {
 
     @Test
     fun `formatSpeed appends a per second suffix`() {
-        assertEquals("未知", RomDownloader.formatSpeed(-1L))
+        assertEquals("Unknown", RomDownloader.formatSpeed(-1L))
         assertEquals("0 B/s", RomDownloader.formatSpeed(0L))
         assertEquals("512 B/s", RomDownloader.formatSpeed(512L))
         assertEquals("1.0 KB/s", RomDownloader.formatSpeed(1024L))
@@ -253,7 +253,7 @@ class RuntimeAndDownloaderTest {
 
     @Test
     fun `progressFraction handles known unknown and completed totals`() {
-        // 50 / 100、0、上限截断都能用 Float 精确表示，直接比对象即可。
+        // 50 / 100, 0, and clamped 1.0 are exact in Float, so direct equality is safe.
         assertEquals(
             0.5f,
             RomDownloadState("a", "a.img", downloadedBytes = 50L, totalBytes = 100L).progressFraction
@@ -287,7 +287,7 @@ class RuntimeAndDownloaderTest {
     }
 
     @Test
-    fun `download states expose chinese labels and finish flags`() {
+    fun `download states expose labels and finish flags`() {
         val active = RomDownloadState(
             catalogId = "android-x86-9",
             fileName = "android-x86-9.img",
@@ -295,7 +295,7 @@ class RuntimeAndDownloaderTest {
             totalBytes = 4L * 1024L * 1024L,
             status = DownloadStatus.DOWNLOADING
         )
-        assertEquals("下载中", active.status.label)
+        assertEquals("Downloading", active.status.label)
         assertEquals("25%", active.percentLabel)
         assertEquals("1.0 MB / 4.0 MB", active.sizeLabel)
         assertTrue(active.isActive)
@@ -303,15 +303,15 @@ class RuntimeAndDownloaderTest {
 
         val failed = active.copy(
             status = DownloadStatus.FAILED,
-            errorMessage = "服务器返回 HTTP 404，无法下载"
+            errorMessage = "Server returned HTTP 404, unable to download"
         )
-        assertEquals("下载失败", failed.status.label)
-        assertEquals("服务器返回 HTTP 404，无法下载", failed.errorMessage)
+        assertEquals("Failed", failed.status.label)
+        assertEquals("Server returned HTTP 404, unable to download", failed.errorMessage)
         assertTrue(failed.isFinished)
-        assertEquals("空闲", DownloadStatus.IDLE.label)
-        assertEquals("已暂停", DownloadStatus.PAUSED.label)
-        assertEquals("已取消", DownloadStatus.CANCELLED.label)
-        assertEquals("已完成", DownloadStatus.COMPLETED.label)
+        assertEquals("Idle", DownloadStatus.IDLE.label)
+        assertEquals("Paused", DownloadStatus.PAUSED.label)
+        assertEquals("Cancelled", DownloadStatus.CANCELLED.label)
+        assertEquals("Completed", DownloadStatus.COMPLETED.label)
     }
 
     @Test

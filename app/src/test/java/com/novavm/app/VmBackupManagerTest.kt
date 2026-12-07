@@ -87,7 +87,7 @@ class VmBackupManagerTest {
             ),
             virtualLocation = VirtualLocationConfig(
                 enabled = true,
-                presetName = "东京 · 涩谷",
+                presetName = "Tokyo · Shibuya",
                 latitude = 35.6595,
                 longitude = 139.7004,
                 altitude = 40.0,
@@ -252,7 +252,7 @@ class VmBackupManagerTest {
         assertEquals(VirtualLocationMode.ROUTE_WALK, imported.virtualLocation.mode)
         assertEquals(RouteLoopMode.PING_PONG, imported.virtualLocation.loopMode)
         assertEquals(2, imported.virtualLocation.routeWaypoints.size)
-        assertEquals("东京 · 涩谷", imported.virtualLocation.presetName)
+        assertEquals("Tokyo · Shibuya", imported.virtualLocation.presetName)
 
         // --- fresh disk path, no disk payload, no snapshots -----------------
         assertEquals(

@@ -35,8 +35,8 @@ class BootStageProgressionTest {
 
     @Test
     fun `only the stage five variants are terminal`() {
-        // Stage 5 的两个变体才算终态，Stage 1..4 不算：VmDisplayPipeline 的
-        // bootCompleted latch 与 VmDisplayActivity 的桌面交接都依赖这个判定。
+        // Only the two Stage 5 variants are terminal, not Stages 1..4: both VmDisplayPipeline's
+        // bootCompleted latch and VmDisplayActivity's desktop handoff rely on this check.
         assertEquals(
             listOf(
                 BootStage.STAGE_1_HOST_PROBE to false,
@@ -52,7 +52,7 @@ class BootStageProgressionTest {
         assertTrue(BootStage.STAGE_5_RFB_LIVE.isTerminal)
         assertEquals(1.0f, BootStage.STAGE_5_READY.defaultProgress, 0.0001f)
         assertEquals(1.0f, BootStage.STAGE_5_RFB_LIVE.defaultProgress, 0.0001f)
-        // Stage 1 的默认进度就是控制台起步值，不能是 100%。
+        // Stage 1's default progress is the console's starting value and must not be 100%.
         assertTrue(BootStage.STAGE_1_HOST_PROBE.defaultProgress < 0.2f)
     }
 

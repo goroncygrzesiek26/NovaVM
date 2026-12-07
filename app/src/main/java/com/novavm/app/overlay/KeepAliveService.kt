@@ -23,46 +23,46 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * 「息屏挂机」保活前台服务。
+ * Foreground keep-alive service for screen-off background execution.
  *
- * 手机屏幕关闭后系统会逐步冻结进程（Doze / App Standby），虚拟机随之挂起。
- * 该服务做两件事：
+ * When the screen turns off, Android gradually freezes background processes (Doze / App Standby),
+ * which suspends running VMs. This service does two things:
  *
- *  1. 用前台通知把自己钉在 `IMPORTANCE_LOW` 的常驻通知栏上，避免被回收；
- *  2. 持有一个 [PowerManager.PARTIAL_WAKE_LOCK]（tag `NovaVM:KeepAlive`），
- *     屏幕熄灭后 CPU 仍可调度 QEMU / RFB 线程。
+ *  1. Pins itself with a persistent `IMPORTANCE_LOW` foreground notification to prevent eviction;
+ *  2. Holds a [PowerManager.PARTIAL_WAKE_LOCK] (tag `NovaVM:KeepAlive`) so the CPU keeps
+ *     scheduling QEMU / RFB threads while the screen is off.
  *
- * 与 `FloatingVmService` 保持同一套通知约定：`novavm_` 前缀的通道 id、
- * `ic_stat_novavm` 小图标、`setOngoing(true) + setSilent(true)`、
- * `FOREGROUND_SERVICE_IMMEDIATE`，并且 `startForeground()` 是
- * [onStartCommand] 的第一条实质语句（Android 12+ / 14+ 的硬性要求）。
+ * Follows the same notification conventions as `FloatingVmService`: `novavm_` channel id prefix,
+ * `ic_stat_novavm` small icon, `setOngoing(true) + setSilent(true)`, `FOREGROUND_SERVICE_IMMEDIATE`,
+ * and calling `startForeground()` as the first substantive action in [onStartCommand]
+ * (required on Android 12+ / 14+).
  *
- * 通知文案用中文字面量而非 `R.string.*`：本次改动不触碰 `res/values`，
- * 避免引用尚不存在的资源导致 `aapt`/`R` 解析失败。
+ * Notification strings use string literals rather than `R.string.*` to keep this service
+ * self-contained without coupling to string resource entries.
  *
- * 集成方还需在 `AndroidManifest.xml` 声明
+ * Integrators must also declare in `AndroidManifest.xml`:
  * `<service android:name=".overlay.KeepAliveService" android:exported="false"
- *          android:foregroundServiceType="specialUse" />`，
- * `FOREGROUND_SERVICE_SPECIAL_USE` 与 `WAKE_LOCK` 权限本工程已有。
+ *          android:foregroundServiceType="specialUse" />`
+ * (`FOREGROUND_SERVICE_SPECIAL_USE` and `WAKE_LOCK` permissions are already declared).
  */
 class KeepAliveService : Service() {
 
     private var wakeLock: PowerManager.WakeLock? = null
     private var runningCount: Int = 0
 
-    /** 主线程 Handler：只用于周期性续期 wake lock，不做任何 IO。 */
+    /** Main-thread Handler used strictly to periodically renew the wake lock (no I/O). */
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
 
     /**
-     * wake lock 续期任务。
+     * Periodic wake-lock renewal runnable.
      *
-     * `acquire(timeout)` 带超时是为了「永不泄漏」：即使进程被强杀、`onDestroy`
-     * 没来得及执行，系统也会在超时后自动释放。代价是长挂机需要定期续期，
-     * 所以每 [WAKE_LOCK_TIMEOUT_MS] / 2 重新获取一次。
+     * `acquire(timeout)` uses a bounded timeout so it can never leak: even if the process is
+     * force-killed before `onDestroy` runs, the system releases it automatically. To support
+     * long screen-off sessions, we re-acquire every [WAKE_LOCK_TIMEOUT_MS] / 2.
      *
-     * 续期必须走 `renew = true`（先释放再获取）：已持有的超时锁无法通过再次
-     * `acquire()` 延长超时，若只重新 `acquire` 会让锁在原超时点静默失效，
-     * 最长留下 [WAKE_LOCK_TIMEOUT_MS] / 2 的窗口 CPU 被系统冻结。
+     * Renewal must pass `renew = true` (release then re-acquire): calling `acquire()` on an
+     * already-held timed lock does not extend its timeout and would let it silently expire,
+     * leaving up to [WAKE_LOCK_TIMEOUT_MS] / 2 where the CPU could sleep.
      */
     private val reArmWakeLock = object : Runnable {
         override fun run() {
@@ -77,15 +77,15 @@ class KeepAliveService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // 第一件事就进前台：startForegroundService 之后迟迟不调用
-        // startForeground()，Android 12+ 会抛 ForegroundServiceDidNotStartInTime，
-        // Android 14+ 还会把服务连同通知一起拆掉。任何 IO 都排在后面。
+        // Promote to foreground immediately: delaying startForeground() after
+        // startForegroundService triggers ForegroundServiceDidNotStartInTime on Android 12+
+        // and tears down the service on Android 14+. Any I/O must come afterward.
         ensureNotificationChannel()
         runningCount = (intent?.getIntExtra(EXTRA_RUNNING_COUNT, runningCount) ?: runningCount)
             .coerceAtLeast(0)
 
-        // 通知被系统禁用 / 前台服务启动不被允许时 startForeground 会抛异常；
-        // 让它冒泡会直接崩掉整个应用进程，这里降级为「安静地退出」。
+        // If notifications are disabled or foreground start is disallowed, startForeground throws;
+        // letting it propagate would crash the process, so degrade gracefully by stopping quietly.
         val promoted = runCatching {
             startForeground(NOTIFICATION_ID, buildNotification(runningCount))
         }.isSuccess
@@ -112,10 +112,10 @@ class KeepAliveService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    /** 从最近任务划掉时保持存活（挂机场景的预期行为）。 */
+    /** Stay alive when swiped from Recents (expected behavior for screen-off keep-alive). */
     override fun onTaskRemoved(rootIntent: Intent?) {
-        // START_STICKY 会拉起进程；这里只补一次续期，并把续期任务重新挂上，
-        // 避免「进程被重新创建但没有再次走 onStartCommand」导致锁到期后不再续期。
+        // START_STICKY restarts the process; renew the wake lock and reschedule the renewal
+        // task here so it doesn't expire if onStartCommand isn't re-invoked.
         acquireWakeLock(renew = true)
         mainHandler.removeCallbacks(reArmWakeLock)
         mainHandler.postDelayed(reArmWakeLock, WAKE_LOCK_TIMEOUT_MS / 2)
@@ -129,7 +129,7 @@ class KeepAliveService : Service() {
         super.onDestroy()
     }
 
-    /** 取消续期任务并释放 wake lock；可重复调用，不会重复 release。 */
+    /** Cancels renewal callbacks and releases the wake lock; safe to call repeatedly. */
     private fun stopTicking() {
         mainHandler.removeCallbacks(reArmWakeLock)
         releaseWakeLock()
@@ -138,18 +138,18 @@ class KeepAliveService : Service() {
     // ------------------------------------------------------------ wake lock
 
     /**
-     * 获取（或续期）wake lock。
+     * Acquires (or renews) the partial wake lock.
      *
-     * [renew] 用于周期性续期：`acquire(timeout)` 的超时无法延长，已持有且
-     * 非引用计数的锁必须释放后重新获取。释放与获取都在主线程同步完成，
-     * 中间不存在可被调度器插入的挂起点。
+     * [renew] is used for periodic renewal: a timed `acquire(timeout)` cannot be extended
+     * in place, so a non-reference-counted lock must be released and re-acquired. Both run
+     * synchronously on the main thread with no suspension point in between.
      */
     private fun acquireWakeLock(renew: Boolean = false) {
         if (!renew && wakeLock?.isHeld == true) return
         val powerManager = getSystemService(PowerManager::class.java) ?: return
         if (renew) releaseWakeLock()
         val lock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKE_LOCK_TAG)
-        // 非引用计数：重复 acquire/release 不会互相抵消，也不会因计数错乱而泄漏。
+        // Non-reference-counted: repeated acquire/release calls won't unbalance or leak.
         lock.setReferenceCounted(false)
         runCatching { lock.acquire(WAKE_LOCK_TIMEOUT_MS) }
             .onSuccess { wakeLock = lock }
@@ -189,7 +189,7 @@ class KeepAliveService : Service() {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        // Stop 动作由本服务自己处理，无需额外组件。
+        // Stop action is handled directly by this service without any extra component.
         val stopIntent = PendingIntent.getService(
             this,
             1,
@@ -197,9 +197,9 @@ class KeepAliveService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val text = if (count > 0) {
-            "正在保活 $count 台虚拟机 · 息屏后继续运行"
+            "Keeping $count VM(s) alive · Continues running with screen off"
         } else {
-            "等待虚拟机启动 · 息屏后自动保活"
+            "Waiting for VM to start · Auto keep-alive when screen turns off"
         }
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_novavm)
@@ -222,25 +222,25 @@ class KeepAliveService : Service() {
     }
 
     companion object {
-        /** 通道名固定，供设置页 / 调试面板反查。 */
+        /** Fixed channel ID for settings and diagnostics lookups. */
         const val CHANNEL_ID = "novavm_keepalive"
 
-        /** 通道展示名（中文字面量，不依赖 strings.xml）。 */
-        const val CHANNEL_TITLE = "NovaVM 息屏挂机"
+        /** Channel display name (literal string, independent of strings.xml). */
+        const val CHANNEL_TITLE = "NovaVM Keep-Alive"
 
-        const val CHANNEL_DESCRIPTION = "屏幕关闭后保持虚拟机继续运行"
+        const val CHANNEL_DESCRIPTION = "Keeps virtual machines running while the screen is off"
 
-        /** 通知标题，需求指定为「NovaVM 息屏挂机运行中」。 */
-        const val NOTIFICATION_TITLE = "NovaVM 息屏挂机运行中"
+        /** Foreground notification title. */
+        const val NOTIFICATION_TITLE = "NovaVM Keep-Alive Active"
 
-        const val ACTION_STOP_LABEL = "停止"
+        const val ACTION_STOP_LABEL = "Stop"
 
-        /** wake lock tag：`dumpsys power` 里可直接看到 `NovaVM:KeepAlive`。 */
+        /** Wake lock tag visible in `dumpsys power` as `NovaVM:KeepAlive`. */
         const val WAKE_LOCK_TAG = "NovaVM:KeepAlive"
 
         const val EXTRA_RUNNING_COUNT = "com.novavm.app.extra.RUNNING_VM_COUNT"
 
-        /** 单次 wake lock 持有上限；续期任务按一半周期重新获取。 */
+        /** Per-acquisition wake lock timeout; renewal runs at half this interval. */
         const val WAKE_LOCK_TIMEOUT_MS = 10L * 60L * 1000L
 
         private const val NOTIFICATION_ID = 4301
@@ -248,14 +248,14 @@ class KeepAliveService : Service() {
 
         private val runningState = MutableStateFlow(false)
 
-        /** 保活服务是否在跑；Compose / ViewModel 可直接 collect 这个 StateFlow。 */
+        /** Whether the keep-alive service is running; Compose/ViewModels can collect this StateFlow. */
         val isRunning: StateFlow<Boolean> = runningState.asStateFlow()
 
         /**
-         * 启动（或刷新）保活服务。
+         * Starts (or refreshes) the keep-alive service.
          *
-         * 重复调用是安全的：服务已在运行时只把通知里的虚拟机台数刷新成
-         * [runningCount]，不会重复创建通道或 wake lock。
+         * Safe to call repeatedly: if already running, updates the displayed VM count to
+         * [runningCount] without recreating the channel or leaking wake locks.
          */
         fun start(context: Context, runningCount: Int) {
             val intent = Intent(context, KeepAliveService::class.java)
@@ -263,17 +263,17 @@ class KeepAliveService : Service() {
             runCatching { ContextCompat.startForegroundService(context, intent) }
         }
 
-        /** 停止保活（虚拟机随后按系统策略正常回收）。 */
+        /** Stops keep-alive (VMs return to normal OS background lifecycle management). */
         fun stop(context: Context) {
             runCatching { context.stopService(Intent(context, KeepAliveService::class.java)) }
             runningState.value = false
         }
 
         /**
-         * 申请「忽略电池优化」的系统弹窗 Intent。
+         * Builds the system dialog Intent to request ignoring battery optimizations.
          *
-         * 返回 `null` 表示无需申请：系统版本低于 Android 6.0，或本应用已在
-         * 白名单内。调用方拿到非空 Intent 后自行 `startActivity`。
+         * Returns `null` if unnecessary (below Android 6.0 or already exempted).
+         * Callers launch the returned non-null Intent via `startActivity`.
          */
         fun requestIgnoreBatteryOptimizationsIntent(context: Context): Intent? {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return null

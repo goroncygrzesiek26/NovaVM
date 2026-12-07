@@ -52,9 +52,9 @@ data class NavRequest(
 private data class BottomTab(val route: String, val label: String, val icon: ImageVector)
 
 private val bottomTabs = listOf(
-    BottomTab("instances", "虚拟机", Icons.Default.PhoneAndroid),
-    BottomTab("roms", "镜像库", Icons.Default.Storage),
-    BottomTab("transfer", "文件互传", Icons.Default.SwapHoriz)
+    BottomTab("instances", "VMs", Icons.Default.PhoneAndroid),
+    BottomTab("roms", "ROMs", Icons.Default.Storage),
+    BottomTab("transfer", "Transfer", Icons.Default.SwapHoriz)
 )
 
 private val topLevelRoutes = bottomTabs.map { it.route }.toSet()
