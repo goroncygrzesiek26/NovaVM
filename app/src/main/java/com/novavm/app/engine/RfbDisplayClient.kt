@@ -9,6 +9,7 @@ import java.io.IOException
 import java.io.OutputStream
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.net.SocketTimeoutException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.charset.StandardCharsets
@@ -259,6 +260,10 @@ class RfbDisplayClient(
                         else -> throw RfbException("Unknown server message type $messageType")
                     }
                 }
+            } catch (_: SocketTimeoutException) {
+                // Static guest screen (no pixel updates within readTimeoutMs) is normal;
+                // keep the VNC socket alive instead of dropping back to Sandbox Desktop.
+                return 0
             } catch (error: EOFException) {
                 closeQuietly()
                 throw RfbException("RFB server closed the connection", error)

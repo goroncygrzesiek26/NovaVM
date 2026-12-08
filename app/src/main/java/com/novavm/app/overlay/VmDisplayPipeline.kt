@@ -468,7 +468,8 @@ class VmDisplayPipeline(
             }
             try {
                 client.requestUpdate(incremental = rfbDirty)
-                client.readUpdate()
+                val rects = client.readUpdate()
+                if (rects == 0) continue
                 if (client.serverWidth != rfbHandshakeWidth ||
                     client.serverHeight != rfbHandshakeHeight
                 ) {
