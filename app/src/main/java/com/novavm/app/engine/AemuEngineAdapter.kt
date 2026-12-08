@@ -14,6 +14,34 @@ import app.aemu.core.VmPaths
 import app.aemu.importer.Importer
 import java.io.File
 
+/** Real, persisted AEmulator `VmSettings` editable from NovaVM's UI. */
+data class AemuVmSettings(
+    val width: Int = 540,
+    val height: Int = 960,
+    val density: Int = 240,
+    val fbHz: Int = 60,
+    val ramMb: Int = 0,
+    val hostResolution: Boolean = false,
+    val gpu: Boolean = true,
+    val hwui: Boolean = true,
+    val jit: Boolean = true,
+    val lowRam: Boolean = false,
+    val radio: Boolean = true,
+    val vpn: Boolean = true,
+    val netProxy: Boolean = true,
+    val adbNet: Boolean = false,
+    val magisk: Boolean = false,
+    val folderShare: Boolean = false,
+    val camera: Boolean = false,
+    val microphone: Boolean = false,
+    val bluetooth: Boolean = false,
+    val motionSensors: Boolean = false,
+    val vibration: Boolean = true,
+    val hostBattery: Boolean = true,
+    val imei: String = "",
+    val serial: String = ""
+)
+
 /** Lightweight, UI-friendly summary of an imported AEmulator guest image. */
 data class AemuImageSummary(
     val id: String,
@@ -46,6 +74,70 @@ class AemuEngineAdapter(private val ctx: Context) {
 
     fun findImage(id: String): AemuImageSummary? =
         ImageStore.get(ctx, id)?.toSummary()
+
+    fun loadSettings(imageId: String): AemuVmSettings? {
+        val s = ImageStore.get(ctx, imageId)?.settings ?: return null
+        return AemuVmSettings(
+            width = s.width,
+            height = s.height,
+            density = s.density,
+            fbHz = s.fbHz,
+            ramMb = s.ramMb,
+            hostResolution = s.hostResolution,
+            gpu = s.gpu,
+            hwui = s.hwui,
+            jit = s.jit,
+            lowRam = s.lowRam,
+            radio = s.radio,
+            vpn = s.vpn,
+            netProxy = s.netProxy,
+            adbNet = s.adbNet,
+            magisk = s.magisk,
+            folderShare = s.folderShare,
+            camera = s.camera,
+            microphone = s.microphone,
+            bluetooth = s.bluetooth,
+            motionSensors = s.motionSensors,
+            vibration = s.vibration,
+            hostBattery = s.hostBattery,
+            imei = s.imei,
+            serial = s.serial
+        )
+    }
+
+    fun saveSettings(imageId: String, updated: AemuVmSettings): Boolean {
+        val image = ImageStore.get(ctx, imageId) ?: return false
+        val merged = image.settings.copy(
+            width = updated.width.coerceIn(320, 4096),
+            height = updated.height.coerceIn(320, 4096),
+            density = updated.density.coerceIn(120, 640),
+            fbHz = updated.fbHz.coerceIn(15, 144),
+            ramMb = updated.ramMb.coerceIn(0, 32768),
+            hostResolution = updated.hostResolution,
+            gpu = updated.gpu,
+            hwui = updated.hwui,
+            jit = updated.jit,
+            lowRam = updated.lowRam,
+            radio = updated.radio,
+            vpn = updated.vpn,
+            netProxy = updated.netProxy,
+            adbNet = updated.adbNet,
+            magisk = updated.magisk,
+            folderShare = updated.folderShare,
+            camera = updated.camera,
+            microphone = updated.microphone,
+            bluetooth = updated.bluetooth,
+            motionSensors = updated.motionSensors,
+            vibration = updated.vibration,
+            hostBattery = updated.hostBattery,
+            imei = updated.imei.trim(),
+            serial = updated.serial.trim()
+        )
+        return runCatching {
+            ImageStore.save(ctx, image.copy(settings = merged))
+            true
+        }.getOrDefault(false)
+    }
 
     fun deleteImage(id: String): Boolean {
         if (activeImageId == id) stop()

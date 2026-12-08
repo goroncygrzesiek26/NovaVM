@@ -115,6 +115,7 @@ import com.novavm.app.ui.NovaUiState
 import com.novavm.app.ui.NovaVmViewModel
 import com.novavm.app.ui.components.InteractiveGeoMap
 import com.novavm.app.data.VmBackendType
+import com.novavm.app.engine.AemuVmSettings
 import com.novavm.app.ui.components.MapInteractionMode
 import com.novavm.app.ui.components.NovaTag
 import com.novavm.app.ui.components.StatusPill
@@ -126,9 +127,8 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private val aemuDetailTabs = listOf(
-    "General & HW",
-    "Identity & GPS",
-    "Guest & Modules",
+    "Display & Perf",
+    "Network & Devices",
     "Logcat & Logs"
 )
 
@@ -279,14 +279,18 @@ fun VmDetailScreen(
             }
         }
 
-        when (safeTab) {
-            0 -> HardwareTab(profile, vm)
-            1 -> IdentityAndLocationTab(profile, state, vm)
-            2 -> RootTab(profile, state, vm)
-            else -> if (isAemu) {
-                AemuDiagnosticsTab(profile, state, vm)
-            } else {
-                QemuDiagnosticsTab(profile, state, vm)
+        if (isAemu) {
+            when (safeTab) {
+                0 -> AemuDisplayPerfTab(profile, vm)
+                1 -> AemuNetworkDevicesTab(profile, vm)
+                else -> AemuDiagnosticsTab(profile, state, vm)
+            }
+        } else {
+            when (safeTab) {
+                0 -> HardwareTab(profile, vm)
+                1 -> IdentityAndLocationTab(profile, state, vm)
+                2 -> RootTab(profile, state, vm)
+                else -> QemuDiagnosticsTab(profile, state, vm)
             }
         }
     }
@@ -2502,6 +2506,355 @@ private fun AemuDiagnosticsTab(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun AemuSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = NovaPalette.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Text(subtitle, color = NovaPalette.TextMuted, fontSize = 11.sp)
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color(0xFF04121C),
+                checkedTrackColor = NovaPalette.Cyan,
+                uncheckedTrackColor = NovaPalette.SurfaceMuted
+            )
+        )
+    }
+}
+
+@Composable
+private fun AemuDisplayPerfTab(profile: VmProfile, vm: NovaVmViewModel) {
+    val imageId = profile.aemuImageId
+    var s by remember(profile.id, imageId) { mutableStateOf(vm.loadAemuSettings(imageId)) }
+    var widthText by remember(s.width) { mutableStateOf(s.width.toString()) }
+    var heightText by remember(s.height) { mutableStateOf(s.height.toString()) }
+    var dpiText by remember(s.density) { mutableStateOf(s.density.toString()) }
+    var ramText by remember(s.ramMb) { mutableStateOf(s.ramMb.toString()) }
+
+    val presets = listOf(540 to 960, 720 to 1280, 1080 to 1920, 1080 to 2400)
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 40.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = NovaPalette.Surface),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        "Display & Resolution (image.json)",
+                        color = NovaPalette.Cyan,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        presets.forEach { (pw, ph) ->
+                            FilterChip(
+                                selected = s.width == pw && s.height == ph,
+                                onClick = {
+                                    s = s.copy(width = pw, height = ph)
+                                    widthText = pw.toString()
+                                    heightText = ph.toString()
+                                },
+                                label = { Text("${pw}x${ph}", fontSize = 11.sp) }
+                            )
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = widthText,
+                            onValueChange = { t ->
+                                val d = t.filter { it.isDigit() }.take(4)
+                                widthText = d
+                                d.toIntOrNull()?.takeIf { it in 320..4096 }?.let { s = s.copy(width = it) }
+                            },
+                            label = { Text("Width", fontSize = 11.sp) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = heightText,
+                            onValueChange = { t ->
+                                val d = t.filter { it.isDigit() }.take(4)
+                                heightText = d
+                                d.toIntOrNull()?.takeIf { it in 320..4096 }?.let { s = s.copy(height = it) }
+                            },
+                            label = { Text("Height", fontSize = 11.sp) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = dpiText,
+                            onValueChange = { t ->
+                                val d = t.filter { it.isDigit() }.take(3)
+                                dpiText = d
+                                d.toIntOrNull()?.takeIf { it in 120..640 }?.let { s = s.copy(density = it) }
+                            },
+                            label = { Text("DPI", fontSize = 11.sp) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(30, 60, 90, 120).forEach { hz ->
+                            FilterChip(
+                                selected = s.fbHz == hz,
+                                onClick = { s = s.copy(fbHz = hz) },
+                                label = { Text("${hz}Hz", fontSize = 11.sp) }
+                            )
+                        }
+                    }
+                    AemuSwitchRow(
+                        title = "Match Host Resolution",
+                        subtitle = "Use phone's native screen size",
+                        checked = s.hostResolution,
+                        onCheckedChange = { s = s.copy(hostResolution = it) }
+                    )
+                }
+            }
+        }
+
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = NovaPalette.Surface),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        "Performance & GPU",
+                        color = NovaPalette.Cyan,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    OutlinedTextField(
+                        value = ramText,
+                        onValueChange = { t ->
+                            val d = t.filter { it.isDigit() }.take(5)
+                            ramText = d
+                            d.toIntOrNull()?.takeIf { it in 0..32768 }?.let { s = s.copy(ramMb = it) }
+                        },
+                        label = { Text("Guest RAM Budget (MB, 0 = Auto)", fontSize = 11.sp) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    AemuSwitchRow("Hardware GPU Bridge", "Render via host Adreno/Mali OpenGL ES", s.gpu) {
+                        s = s.copy(gpu = it)
+                    }
+                    AemuSwitchRow("HWUI Acceleration", "Hardware-accelerated guest UI rendering", s.hwui) {
+                        s = s.copy(hwui = it)
+                    }
+                    AemuSwitchRow("JIT Compiler", "Faster execution (turn off for debugging)", s.jit) {
+                        s = s.copy(jit = it)
+                    }
+                    AemuSwitchRow("Low-RAM Mode", "Report ro.config.low_ram=true to guest", s.lowRam) {
+                        s = s.copy(lowRam = it)
+                    }
+                }
+            }
+        }
+
+        item {
+            Button(
+                onClick = { vm.saveAemuSettings(profile.id, imageId, s) },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = NovaPalette.Cyan,
+                    contentColor = Color(0xFF04121C)
+                ),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Save AEMU Display & Perf", fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AemuNetworkDevicesTab(profile: VmProfile, vm: NovaVmViewModel) {
+    val imageId = profile.aemuImageId
+    var s by remember(profile.id, imageId) { mutableStateOf(vm.loadAemuSettings(imageId)) }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 40.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = NovaPalette.Surface),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        "Network, Wi-Fi & Mobile Data",
+                        color = NovaPalette.Cyan,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    AemuSwitchRow(
+                        "Mobile Data & Radio (RIL)",
+                        "Emulate cellular modem / SIM / mobile data (off = Wi-Fi tablet)",
+                        s.radio
+                    ) { s = s.copy(radio = it) }
+                    AemuSwitchRow(
+                        "Emulated VPN (/dev/tun)",
+                        "Allow VPN apps inside guest to route TCP/UDP/DNS",
+                        s.vpn
+                    ) { s = s.copy(vpn = it) }
+                    AemuSwitchRow(
+                        "TLS / HTTP Proxy",
+                        "Host network proxy with modern TLS for guest apps",
+                        s.netProxy
+                    ) { s = s.copy(netProxy = it) }
+                    AemuSwitchRow(
+                        "ADB over Network",
+                        "Expose guest adbd over local TCP on boot",
+                        s.adbNet
+                    ) { s = s.copy(adbNet = it) }
+                }
+            }
+        }
+
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = NovaPalette.Surface),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        "Root, Sharing & Peripherals",
+                        color = NovaPalette.Cyan,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    AemuSwitchRow(
+                        "Magisk Root (ARM64)",
+                        "Start real Magisk root daemon inside guest at boot",
+                        s.magisk
+                    ) { s = s.copy(magisk = it) }
+                    AemuSwitchRow(
+                        "Host Folder Share",
+                        "Sync /storage/emulated/0/AEmulatorPlus with guest",
+                        s.folderShare
+                    ) { s = s.copy(folderShare = it) }
+                    AemuSwitchRow("Host Camera", "Pass through phone camera to guest", s.camera) {
+                        s = s.copy(camera = it)
+                    }
+                    AemuSwitchRow("Host Microphone", "Allow guest apps to record from mic", s.microphone) {
+                        s = s.copy(microphone = it)
+                    }
+                    AemuSwitchRow("Host Bluetooth", "Experimental Bluetooth passthrough", s.bluetooth) {
+                        s = s.copy(bluetooth = it)
+                    }
+                    AemuSwitchRow("Motion Sensors", "Accelerometer / gyroscope passthrough", s.motionSensors) {
+                        s = s.copy(motionSensors = it)
+                    }
+                    AemuSwitchRow("Vibration", "Forward guest haptic vibration to phone", s.vibration) {
+                        s = s.copy(vibration = it)
+                    }
+                    AemuSwitchRow("Host Battery Sync", "Mirror phone battery level in guest", s.hostBattery) {
+                        s = s.copy(hostBattery = it)
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = NovaPalette.Surface),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        "Guest Identity (IMEI / Serial)",
+                        color = NovaPalette.Cyan,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    OutlinedTextField(
+                        value = s.imei,
+                        onValueChange = { s = s.copy(imei = it) },
+                        label = { Text("IMEI (blank = default)", fontSize = 11.sp) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = s.serial,
+                        onValueChange = { s = s.copy(serial = it) },
+                        label = { Text("Serial / ro.serialno (blank = default)", fontSize = 11.sp) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+
+        item {
+            Button(
+                onClick = { vm.saveAemuSettings(profile.id, imageId, s) },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = NovaPalette.Cyan,
+                    contentColor = Color(0xFF04121C)
+                ),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Save AEMU Network & Devices", fontWeight = FontWeight.SemiBold)
             }
         }
     }

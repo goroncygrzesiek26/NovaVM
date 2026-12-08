@@ -34,6 +34,7 @@ import com.novavm.app.data.VmPrivacyLockConfig
 import com.novavm.app.data.VmProfile
 import com.novavm.app.data.VmRepository
 import com.novavm.app.engine.AemuImageSummary
+import com.novavm.app.engine.AemuVmSettings
 import com.novavm.app.engine.DiskImageInfo
 import com.novavm.app.engine.HostCapabilities
 import com.novavm.app.engine.NativeEngine
@@ -314,6 +315,34 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
             } catch (t: Throwable) {
                 _state.update { it.copy(aemuImportProgress = null, aemuImportStage = "") }
                 toast("AEMU import failed: ${t.message ?: t.javaClass.simpleName}", isError = true)
+            }
+        }
+    }
+
+    fun loadAemuSettings(imageId: String): AemuVmSettings =
+        runCatching { app.aemuEngineAdapter.loadSettings(imageId) }.getOrNull() ?: AemuVmSettings()
+
+    fun saveAemuSettings(vmId: String, imageId: String, settings: AemuVmSettings) {
+        io {
+            val ok = onDisk { app.aemuEngineAdapter.saveSettings(imageId, settings) }
+            if (ok) {
+                onDisk {
+                    val profile = app.vmRepository.get(vmId)
+                    if (profile != null) {
+                        val hw = profile.hardware.copy(
+                            width = settings.width.coerceIn(320, 4096),
+                            height = settings.height.coerceIn(320, 4096),
+                            dpi = settings.density.coerceIn(120, 640),
+                            targetFps = settings.fbHz.coerceIn(15, 240),
+                            ramMb = if (settings.ramMb >= 256) settings.ramMb.coerceIn(256, 32768) else profile.hardware.ramMb
+                        )
+                        app.vmRepository.update(profile.copy(hardware = hw))
+                    }
+                }
+                refresh()
+                toast("Saved AEMU settings (applies on next boot)")
+            } else {
+                toast("Failed to save AEMU settings", isError = true)
             }
         }
     }
