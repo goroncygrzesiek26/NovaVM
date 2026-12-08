@@ -133,17 +133,15 @@ object RuntimeCatalog {
         ),
         RuntimePackageItem(
             id = "termux-qemu-x86-64",
-            name = "Termux QEMU x86_64 Package",
-            version = "qemu-system-x86-64-headless 11.1.4",
+            name = "Termux QEMU x86_64 (Full / Non-Headless)",
+            version = "qemu-system-x86-64 11.1.4 (termux-x11)",
             kind = RuntimeAssetKind.RUNTIME_BUNDLE,
-            targetFileName = "qemu-system-x86-64-headless.deb",
-            description = "Official Termux qemu-system-x86-64-headless package. " +
-                "Extracting it provides the qemu-system-x86_64 ELF binary under usr/bin required for x86_64 guests. " +
-                "On ARM64 phones this runs via cross-architecture software emulation, booting slower than aarch64 guests but fully usable. " +
-                "Also allowlist-extracted by the installer into runtime/bin/. ~30 MB.",
-            downloadUrl = "https://mirrors.ustc.edu.cn/termux/apt/termux-main/pool/main/q/qemu-system-x86-64-headless/qemu-system-x86-64-headless_1%3a11.1.4_aarch64.deb",
-            mirrorUrl = "https://packages.termux.dev/apt/termux-main/pool/main/q/qemu-system-x86-64-headless/qemu-system-x86-64-headless_1%3a11.1.4_aarch64.deb",
-            approxSizeMb = 30,
+            targetFileName = "qemu-system-x86-64.deb",
+            description = "Official Termux X11 full (non-headless) qemu-system-x86-64 package with SDL2, GTK3, VirGL, and SPICE display support. " +
+                "Extracting it provides the qemu-system-x86_64 ELF binary under usr/bin required for x86_64 guests. ~32 MB.",
+            downloadUrl = "https://packages.termux.dev/apt/termux-x11/pool/main/q/qemu-system-x86-64/qemu-system-x86-64_1%3a11.1.4_aarch64.deb",
+            mirrorUrl = "https://mirrors.ustc.edu.cn/termux/apt/termux-x11/pool/main/q/qemu-system-x86-64/qemu-system-x86-64_1%3a11.1.4_aarch64.deb",
+            approxSizeMb = 32,
             isArchive = true
         )
     )
@@ -152,9 +150,9 @@ object RuntimeCatalog {
      * Step-by-step guide for manually copying binaries from Termux, displayed verbatim in monospace.
      */
     val termuxInstallGuide: String = """
-        # 1. Install QEMU packages (official Termux repo, no root required)
-        pkg update
-        pkg install qemu-system-aarch64-headless qemu-system-x86-64-headless qemu-utils
+        # 1. Install full (non-headless) QEMU packages from Termux X11 repo
+        pkg update && pkg install x11-repo
+        pkg install qemu-system-aarch64 qemu-system-x86-64 qemu-utils
 
         # 2. Verify all three binaries are present
         ls -l ${'$'}PREFIX/bin/qemu-system-aarch64 \
