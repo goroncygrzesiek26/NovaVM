@@ -340,13 +340,16 @@ private fun HardwareTab(profile: VmProfile, vm: NovaVmViewModel) {
                 }
             }
             Spacer(Modifier.height(8.dp))
+            var widthText by remember(width) { mutableStateOf(width.toString()) }
+            var heightText by remember(height) { mutableStateOf(height.toString()) }
+            var ramText by remember(ram) { mutableStateOf(ram.toString()) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
-                    value = width.toString(),
+                    value = widthText,
                     onValueChange = { text ->
-                        text.filter { it.isDigit() }.toIntOrNull()?.let { v ->
-                            width = v.coerceIn(320, 4096)
-                        }
+                        val digits = text.filter { it.isDigit() }.take(4)
+                        widthText = digits
+                        digits.toIntOrNull()?.takeIf { it in 320..4096 }?.let { width = it }
                     },
                     label = { Text("Width (px)", fontSize = 11.sp) },
                     singleLine = true,
@@ -354,11 +357,11 @@ private fun HardwareTab(profile: VmProfile, vm: NovaVmViewModel) {
                     modifier = Modifier.weight(1f)
                 )
                 OutlinedTextField(
-                    value = height.toString(),
+                    value = heightText,
                     onValueChange = { text ->
-                        text.filter { it.isDigit() }.toIntOrNull()?.let { v ->
-                            height = v.coerceIn(320, 4096)
-                        }
+                        val digits = text.filter { it.isDigit() }.take(4)
+                        heightText = digits
+                        digits.toIntOrNull()?.takeIf { it in 320..4096 }?.let { height = it }
                     },
                     label = { Text("Height (px)", fontSize = 11.sp) },
                     singleLine = true,
@@ -366,11 +369,11 @@ private fun HardwareTab(profile: VmProfile, vm: NovaVmViewModel) {
                     modifier = Modifier.weight(1f)
                 )
                 OutlinedTextField(
-                    value = ram.toString(),
+                    value = ramText,
                     onValueChange = { text ->
-                        text.filter { it.isDigit() }.toIntOrNull()?.let { v ->
-                            ram = v.coerceIn(256, 32768)
-                        }
+                        val digits = text.filter { it.isDigit() }.take(5)
+                        ramText = digits
+                        digits.toIntOrNull()?.takeIf { it in 256..32768 }?.let { ram = it }
                     },
                     label = { Text("RAM (MB)", fontSize = 11.sp) },
                     singleLine = true,
