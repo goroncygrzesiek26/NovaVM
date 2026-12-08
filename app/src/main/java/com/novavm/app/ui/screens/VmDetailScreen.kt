@@ -2665,6 +2665,9 @@ private fun AemuDisplayPerfTab(profile: VmProfile, state: NovaUiState, vm: NovaV
                             }
                         }
                     )
+                    AemuSwitchRow("1x Pixel Scaling", "Render guest at exact 1:1 physical pixels when it fits", s.scale1x) {
+                        s = s.copy(scale1x = it)
+                    }
                 }
             }
         }
@@ -2699,6 +2702,9 @@ private fun AemuDisplayPerfTab(profile: VmProfile, state: NovaUiState, vm: NovaV
                     )
                     AemuSwitchRow("Hardware GPU Bridge", "Render via host Adreno/Mali OpenGL ES", s.gpu) {
                         s = s.copy(gpu = it)
+                    }
+                    AemuSwitchRow("Vulkan 1.0 Bridge (64-bit A7+)", "Expose host Vulkan driver to guest (requires GPU bridge)", s.vulkan) {
+                        s = s.copy(vulkan = it)
                     }
                     AemuSwitchRow("HWUI Acceleration", "Hardware-accelerated guest UI rendering", s.hwui) {
                         s = s.copy(hwui = it)
@@ -2782,6 +2788,13 @@ private fun AemuNetworkDevicesTab(profile: VmProfile, state: NovaUiState, vm: No
                         "Emulate cellular modem / SIM / mobile data (off = Wi-Fi tablet)",
                         s.radio
                     ) { s = s.copy(radio = it) }
+                    if (s.radio) {
+                        AemuSwitchRow(
+                            "Dual SIM (Android 8+)",
+                            "Expose two SIM slots to guest telephony",
+                            s.dualSim
+                        ) { s = s.copy(dualSim = it) }
+                    }
                     AemuSwitchRow(
                         "Emulated VPN (/dev/tun)",
                         "Allow VPN apps inside guest to route TCP/UDP/DNS",
@@ -2837,6 +2850,16 @@ private fun AemuNetworkDevicesTab(profile: VmProfile, state: NovaUiState, vm: No
                         "Prevent GMS / Google apps from starting at boot",
                         s.disableGoogleApps
                     ) { s = s.copy(disableGoogleApps = it) }
+                    AemuSwitchRow(
+                        "Spoof Project Treble (8.1+)",
+                        "Report ro.treble.enabled=true to guest",
+                        s.spoofTreble
+                    ) { s = s.copy(spoofTreble = it) }
+                    AemuSwitchRow(
+                        "Spoof System-as-Root (8.1+)",
+                        "Report system-as-root mount layout to guest",
+                        s.spoofSar
+                    ) { s = s.copy(spoofSar = it) }
                 }
             }
         }
@@ -2857,24 +2880,53 @@ private fun AemuNetworkDevicesTab(profile: VmProfile, state: NovaUiState, vm: No
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold
                     )
-                    AemuSwitchRow(
-                        "Magisk Root (ARM64)",
-                        "Start real Magisk root daemon inside guest at boot",
-                        s.magisk
-                    ) { s = s.copy(magisk = it) }
+                    Text("Root Method", color = NovaPalette.TextSecondary, fontSize = 12.sp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            "none" to "None",
+                            "magisk" to "Magisk",
+                            "supersu" to "SuperSU",
+                            "chainsdd" to "Superuser"
+                        ).forEach { (id, label) ->
+                            FilterChip(
+                                selected = s.rootMethod == id,
+                                onClick = { s = s.copy(rootMethod = id) },
+                                label = { Text(label, fontSize = 11.sp) }
+                            )
+                        }
+                    }
                     AemuSwitchRow(
                         "Host Folder Share",
                         "Sync /storage/emulated/0/AEmulatorPlus with guest",
                         s.folderShare
                     ) { s = s.copy(folderShare = it) }
-                    AemuSwitchRow("Host Camera", "Pass through phone camera to guest", s.camera) {
+                    AemuSwitchRow(
+                        "Emulated SD Card (Folder)",
+                        "Mount /storage/emulated/0/AEmuPlus-SD as a virtual SD card",
+                        s.sdSource == "dir"
+                    ) { enabled -> s = s.copy(sdSource = if (enabled) "dir" else "") }
+                    AemuSwitchRow("Emulated GPS", "Provide virtual GPS HAL (Android 1.0–17)", s.gps) {
+                        s = s.copy(gps = it)
+                    }
+                    AemuSwitchRow("Emulated NFC", "Expose virtual NFC adapter (Android 4.4–13)", s.nfc) {
+                        s = s.copy(nfc = it)
+                    }
+                    AemuSwitchRow("Fingerprint Sensor", "Emulate BiometricPrompt / FingerprintManager", s.fingerprint) {
+                        s = s.copy(fingerprint = it)
+                    }
+                    AemuSwitchRow("Host Camera", "Full camera passthrough (lenses, video, focus, flash)", s.camera) {
                         s = s.copy(camera = it)
                     }
                     AemuSwitchRow("Host Microphone", "Allow guest apps to record from mic", s.microphone) {
                         s = s.copy(microphone = it)
                     }
-                    AemuSwitchRow("Host Bluetooth", "Experimental Bluetooth passthrough", s.bluetooth) {
-                        s = s.copy(bluetooth = it)
+                    AemuSwitchRow("Emulated Bluetooth", "Virtual Bluetooth adapter & host device bridge", s.bluetoothEmulated) {
+                        s = s.copy(bluetoothEmulated = it)
                     }
                     AemuSwitchRow("Motion Sensors", "Accelerometer / gyroscope passthrough", s.motionSensors) {
                         s = s.copy(motionSensors = it)

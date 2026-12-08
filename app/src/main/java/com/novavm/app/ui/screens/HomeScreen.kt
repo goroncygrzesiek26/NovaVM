@@ -591,15 +591,30 @@ private fun VmInstanceCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 if (isAemu && aemu != null) {
+                    val rootLabel = when (aemu.rootMethod) {
+                        "magisk" -> "Magisk Root"
+                        "supersu" -> "SuperSU"
+                        "chainsdd" -> "Superuser"
+                        else -> "No Root"
+                    }
                     NovaTag(
-                        text = if (aemu.magisk) "Magisk Root" else "No Root",
-                        color = if (aemu.magisk) NovaPalette.Emerald else NovaPalette.TextMuted
+                        text = rootLabel,
+                        color = if (aemu.isRootEnabled) NovaPalette.Emerald else NovaPalette.TextMuted
                     )
+                    if (aemu.vulkan) {
+                        NovaTag(text = "Vulkan", color = NovaPalette.Violet)
+                    }
                     if (aemu.wifi) {
                         NovaTag(text = "Wi-Fi", color = NovaPalette.Cyan)
                     }
                     if (aemu.radio) {
-                        NovaTag(text = "RIL / Data", color = NovaPalette.Emerald)
+                        NovaTag(text = if (aemu.dualSim) "Dual SIM" else "RIL / Data", color = NovaPalette.Emerald)
+                    }
+                    if (aemu.gps) {
+                        NovaTag(text = "GPS", color = NovaPalette.Emerald)
+                    }
+                    if (aemu.nfc) {
+                        NovaTag(text = "NFC", color = NovaPalette.Cyan)
                     }
                     if (aemu.adbNet) {
                         NovaTag(text = "ADB Net", color = NovaPalette.Violet)
@@ -607,8 +622,8 @@ private fun VmInstanceCard(
                     if (aemu.disableGoogleApps) {
                         NovaTag(text = "No GMS", color = NovaPalette.Amber)
                     }
-                    if (aemu.folderShare) {
-                        NovaTag(text = "Folder Share", color = NovaPalette.Cyan)
+                    if (aemu.folderShare || aemu.sdSource.isNotBlank()) {
+                        NovaTag(text = if (aemu.sdSource.isNotBlank()) "SD Card" else "Folder Share", color = NovaPalette.Cyan)
                     }
                 } else {
                     NovaTag(
