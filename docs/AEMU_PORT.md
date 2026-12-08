@@ -7,6 +7,9 @@
 - **Scope:** full engine — Android 1.0–17, ARM32/ARM64/x86 guests, native
   runner, qemu-user translators, binder/property/framebuffer/HAL stand-ins,
   importer, snapshots, VPN/GL debugger/OTA.
+- **First guest:** Android 12 (API 31), not ColorOS 17. The engine already has
+  `libaemu64_31.so`, `Kernel64.A12` (`Kernel64.kt:418`) and the `n64-31`,
+  `n64-31-gsi` / `n64-31-own` asset sets. ColorOS 17 (`n64-37`) comes later.
 - **License:** GPL-3.0 for the combined work. `LICENSE`, `NOTICE.md` and
   `NOTICE-AEMULATOR.md` must ship with every build.
 
@@ -57,10 +60,12 @@ Each phase ends with a buildable commit and, where possible, a test.
    - Bring native libs (`libaemu64_*.so`, qemu-user translators, `dhdrun`,
      binderd, GL/Vulkan bridges) and engine assets into NovaVM's APK.
    - Verify the app installs and the native libraries are extracted/executable.
-3. **First guest**
-   - Import an already-working ColorOS 17 rootfs from AEmulator.
-   - Start `libaemu64_37.so` from NovaVM and capture real logcat + fb0 frames.
+3. **First guest — Android 12**
+   - Import an already-working Android 12 rootfs (the user has one) using the
+     engine's existing `n64-31` profile.
+   - Start `libaemu64_31.so` from NovaVM and capture real logcat + fb0 frames.
    - Acceptance: `sys.boot_completed=1` and a frame rendered by NovaVM.
+   - Only after this works, repeat with ColorOS 17 / `n64-37`.
 4. **Backend wiring**
    - `VmBackendType.AEMU`, `AemuBackend`, `AemuEngineBridge`.
    - Map NovaVM VNC/QMP UI onto the engine's frame socket and input socket.
