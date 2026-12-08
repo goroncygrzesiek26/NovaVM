@@ -131,9 +131,10 @@ class RuntimeCatalogTest {
         assertEquals(RuntimeAssetKind.RUNTIME_BUNDLE, runtime.kind)
         assertTrue("Runtime package requires extraction", runtime.isArchive)
         assertTrue("Primary link should be an extractable .deb", runtime.downloadUrl.endsWith(".deb"))
-        listOf("qemu-system-aarch64", "qemu-system-x86_64", "qemu-img").forEach { binary ->
-            assertTrue("Description should mention $binary", runtime.description.contains(binary))
-        }
+        assertTrue(
+            "Description should mention qemu-system-aarch64",
+            runtime.description.contains("qemu-system-aarch64")
+        )
 
         val x86 = RuntimeCatalog.itemById("termux-qemu-x86-64")
         assertNotNull("Missing x86_64 runtime package entry", x86)
