@@ -386,6 +386,11 @@ class RomRepository(
     /**
      * Copies [input] into `roms/images/<name>` and registers it. The file
      * extension is preserved, and collisions get a `-1`, `-2`, ... suffix.
+     *
+     * The copy is validated by content before it enters the index: anything
+     * that is not a plausible qcow2/ISO/compressed/raw guest image is deleted
+     * again and reported through [IllegalArgumentException]. `performDetect` is
+     * kept for source compatibility; it no longer bypasses validation.
      */
     @Synchronized
     fun importRom(
@@ -393,7 +398,7 @@ class RomRepository(
         fileName: String,
         displayName: String = fileName,
         architecture: VmArchitecture = VmArchitecture.ARM64,
-        performDetect: Boolean = true
+        @Suppress("UNUSED_PARAMETER") performDetect: Boolean = true
     ): ImportedRom {
         ensureDirs()
         val safeName = sanitizeFileName(fileName)
@@ -404,7 +409,12 @@ class RomRepository(
             target.outputStream().use { output -> stream.copyTo(output, COPY_BUFFER) }
         }
 
-        val detected = if (performDetect) detectFormat(target) else FORMAT_RAW
+        val detected = try {
+            ImageFileValidator.validate(target, safeName)
+        } catch (error: IllegalArgumentException) {
+            target.delete()
+            throw error
+        }
         val rom = ImportedRom(
             id = UUID.randomUUID().toString(),
             displayName = displayName.ifBlank { safeName },
@@ -431,12 +441,20 @@ class RomRepository(
         val target = if (file.parentFile == imagesDir) file else {
             file.copyTo(uniqueTarget(file.name), overwrite = false)
         }
+        val detected = try {
+            ImageFileValidator.validate(target, target.name)
+        } catch (error: IllegalArgumentException) {
+            // Only remove the copy we made; never delete a file the user placed
+            // in the images directory themselves.
+            if (target != file) target.delete()
+            throw error
+        }
         val rom = ImportedRom(
             id = UUID.randomUUID().toString(),
             displayName = displayName,
             fileName = target.name,
             absolutePath = target.absolutePath,
-            format = detectFormat(target),
+            format = detected,
             sizeBytes = target.length(),
             architecture = architecture,
             importedAtEpochMs = clock()

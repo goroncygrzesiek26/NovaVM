@@ -120,7 +120,8 @@ class BootStageProgressionTest {
             hostSummary = "ABI=arm64-v8a, cores=8, RAM=8192MB, KVM=no",
             vmName = "Pixel 8 Pro",
             displayWidth = 360,
-            displayHeight = 640
+            displayHeight = 640,
+            guestAlive = true
         )
 
         val applied = mutableListOf<BootStep>()
@@ -169,7 +170,8 @@ class BootStageProgressionTest {
         val progression = BootProgression(
             vncPort = 5912,
             qemuBinaryPresent = true,
-            hostSummary = "ABI=arm64-v8a, cores=8, RAM=8192MB, KVM=yes"
+            hostSummary = "ABI=arm64-v8a, cores=8, RAM=8192MB, KVM=yes",
+            guestAlive = true
         )
         val runner = BootStageRunner(
             progression = progression,
@@ -186,7 +188,11 @@ class BootStageProgressionTest {
     @Test
     fun `runner upgrades to rfb live as soon as the guest is connected`() {
         val console = renderer()
-        val progression = BootProgression(vncPort = 5901, qemuBinaryPresent = true)
+        val progression = BootProgression(
+            vncPort = 5901,
+            qemuBinaryPresent = true,
+            guestAlive = true
+        )
         val applied = mutableListOf<BootStage>()
         val runner = BootStageRunner(
             progression = progression,
@@ -240,5 +246,38 @@ class BootStageProgressionTest {
         val early = renderer()
         early.advanceProgress(0.04f)
         assertEquals(0.22f, early.progress, 0.0001f)
+    }
+
+    @Test
+    fun `console only session never claims a booted guest`() {
+        val console = renderer()
+        val progression = BootProgression(vncPort = 5901, qemuBinaryPresent = false)
+        val applied = mutableListOf<BootStep>()
+        val runner = BootStageRunner(
+            progression = progression,
+            apply = { step ->
+                applied += step
+                step.applyTo(console)
+            },
+            sleep = { },
+            cancelled = { false }
+        )
+
+        assertTrue(runner.run())
+        assertEquals(
+            listOf(
+                BootStage.STAGE_1_HOST_PROBE,
+                BootStage.STAGE_2_STORAGE_SHARE,
+                BootStage.STAGE_3_HYPERVISOR,
+                BootStage.STAGE_4_DISPLAY_BRIDGE,
+                BootStage.STAGE_4_DISPLAY_BRIDGE // console-only closing step
+            ),
+            applied.map { it.stage }
+        )
+        assertFalse(console.currentBootStage.isTerminal)
+        assertEquals(1.0f, console.progress, 0.0001f)
+        assertEquals("CONSOLE ONLY", console.status)
+        assertTrue(console.visibleLines().any { it.contains("no guest booted") })
+        assertFalse(console.visibleLines().any { it.contains("SYSTEM READY") })
     }
 }

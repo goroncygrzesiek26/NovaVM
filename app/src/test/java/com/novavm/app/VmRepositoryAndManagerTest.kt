@@ -195,7 +195,9 @@ class VmRepositoryAndManagerTest {
         assertTrue(manager.consoleLog(profile.id).isNotEmpty())
 
         assertTrue(manager.start(profile.id))
-        assertEquals(VmStatus.RUNNING, manager.state(profile.id)!!.status)
+        // No executable qemu in the sandbox: the session is console-only, not RUNNING.
+        assertEquals(VmStatus.CONSOLE_ONLY, manager.state(profile.id)!!.status)
+        assertFalse(manager.isGuestAlive(profile.id))
         val command = manager.lastLaunchCommand(profile.id)
         assertNotNull(command)
         assertTrue(command!!.first().startsWith("qemu-system-aarch64"))
@@ -203,10 +205,10 @@ class VmRepositoryAndManagerTest {
         assertFalse("already running", manager.start(profile.id))
 
         assertTrue(manager.pause(profile.id))
-        assertEquals(VmStatus.PAUSED, manager.state(profile.id)!!.status)
-        assertFalse(manager.pause(profile.id))
+        assertEquals(VmStatus.CONSOLE_ONLY, manager.state(profile.id)!!.status)
+        assertTrue(manager.consoleLog(profile.id).any { it.contains("VM paused") })
         assertTrue(manager.resume(profile.id))
-        assertEquals(VmStatus.RUNNING, manager.state(profile.id)!!.status)
+        assertEquals(VmStatus.CONSOLE_ONLY, manager.state(profile.id)!!.status)
 
         assertTrue(manager.stop(profile.id))
         assertEquals(VmStatus.STOPPED, manager.state(profile.id)!!.status)

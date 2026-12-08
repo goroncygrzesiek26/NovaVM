@@ -39,7 +39,8 @@ class VmDisplayPipeline(
     val vncPort: Int,
     val targetFps: Int = 30,
     private val onLog: (String) -> Unit = {},
-    private val capabilitiesProvider: () -> HostCapabilities = { HostCapabilities.conservative() }
+    private val capabilitiesProvider: () -> HostCapabilities = { HostCapabilities.conservative() },
+    private val guestAliveProvider: () -> Boolean = { false }
 ) : Closeable {
 
     enum class Source { CONSOLE, RFB }
@@ -334,6 +335,10 @@ class VmDisplayPipeline(
         val guestWidth = rfbWidth
         val guestHeight = rfbHeight
         if (guestWidth <= 0 || guestHeight <= 0) return
+        // The RFB pump and the render thread are independent: a Surface can be
+        // destroyed between the snapshot and lockCanvas(). Skip the frame
+        // quietly instead of logging "Surface has already been released".
+        if (!surface.isValid) return
         synchronized(rfbLock) {
             val nativeGeometry = guestWidth == width && guestHeight == height
             if (nativeGeometry) {
@@ -361,7 +366,9 @@ class VmDisplayPipeline(
                     surface.unlockCanvasAndPost(canvas)
                 }
             }.onFailure {
-                onLog("rfb canvas blit failed: ${it.message}")
+                // A release race is expected during teardown; everything else
+                // is worth reporting once.
+                if (surface.isValid) onLog("rfb canvas blit failed: ${it.message}")
             }
         }
     }
@@ -400,7 +407,8 @@ class VmDisplayPipeline(
             hostSummary = capabilities.summary(),
             vmName = vmName,
             displayWidth = width,
-            displayHeight = height
+            displayHeight = height,
+            guestAliveProvider = guestAliveProvider
         )
         val runner = BootStageRunner(
             progression = progression,

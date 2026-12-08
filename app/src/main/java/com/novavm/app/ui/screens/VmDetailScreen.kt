@@ -215,13 +215,19 @@ fun VmDetailScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             ActionChip(
-                icon = if (status == VmStatus.RUNNING || status == VmStatus.PAUSED) {
+                icon = if (status == VmStatus.RUNNING || status == VmStatus.PAUSED ||
+                    status == VmStatus.CONSOLE_ONLY
+                ) {
                     Icons.Default.Stop
                 } else {
                     Icons.Default.PlayArrow
                 },
-                label = if (status == VmStatus.RUNNING || status == VmStatus.PAUSED) "Stop" else "Start",
-                accent = if (status == VmStatus.RUNNING) NovaPalette.Coral else NovaPalette.Emerald,
+                label = if (status == VmStatus.RUNNING || status == VmStatus.PAUSED ||
+                    status == VmStatus.CONSOLE_ONLY
+                ) "Stop" else "Start",
+                accent = if (status == VmStatus.RUNNING ||
+                    status == VmStatus.CONSOLE_ONLY
+                ) NovaPalette.Coral else NovaPalette.Emerald,
                 onClick = { vm.toggleRunning(profile.id) }
             )
             ActionChip(Icons.Default.OpenInFull, "Fullscreen", NovaPalette.Cyan) {

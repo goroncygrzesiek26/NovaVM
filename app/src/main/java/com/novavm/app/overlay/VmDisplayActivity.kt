@@ -244,7 +244,8 @@ class VmDisplayActivity : ComponentActivity() {
             onLog = { line ->
                 application.vmInstanceManager.appendConsole(loaded.id, line)
             },
-            capabilitiesProvider = { application.hostCapabilities }
+            capabilitiesProvider = { application.hostCapabilities },
+            guestAliveProvider = { application.vmInstanceManager.isGuestAlive(loaded.id) }
         )
         display.console.appendLine("[ OK ] display attached: ${loaded.hardware.width}x${loaded.hardware.height} @ ${loaded.hardware.targetFps}fps")
         display.console.appendLine("[ .. ] RFB ${VmDisplayPipeline.HOST}:${loaded.vncPort} / ${loaded.architecture.name} ${loaded.backendType.name}")

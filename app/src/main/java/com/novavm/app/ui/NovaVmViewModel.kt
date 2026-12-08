@@ -412,7 +412,8 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
         val runtime = _state.value.runtimeOf(vmId)
         if (runtime?.status == com.novavm.app.data.VmStatus.RUNNING ||
             runtime?.status == com.novavm.app.data.VmStatus.STARTING ||
-            runtime?.status == com.novavm.app.data.VmStatus.PAUSED
+            runtime?.status == com.novavm.app.data.VmStatus.PAUSED ||
+            runtime?.status == com.novavm.app.data.VmStatus.CONSOLE_ONLY
         ) {
             stopVm(vmId)
         } else {
@@ -992,6 +993,13 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
                     )
                 }
                 toast("ROM imported: ${rom.displayName}")
+            } catch (error: IllegalArgumentException) {
+                toast(error.message ?: "Unsupported ROM file", isError = true)
+            } catch (error: Exception) {
+                toast(
+                    "Import failed: ${error.message ?: error.javaClass.simpleName}",
+                    isError = true
+                )
             } finally {
                 // Failure path: never leave the wizard stuck behind a spinner.
                 _state.update { it.copy(loading = false) }

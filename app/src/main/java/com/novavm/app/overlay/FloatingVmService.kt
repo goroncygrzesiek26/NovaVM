@@ -168,7 +168,10 @@ class FloatingVmService : Service() {
             vncPort = profile.vncPort,
             targetFps = profile.hardware.targetFps.coerceIn(24, 60),
             onLog = { line -> app?.vmInstanceManager?.appendConsole(profile.id, line) },
-            capabilitiesProvider = { app?.hostCapabilities ?: HostCapabilities.conservative() }
+            capabilitiesProvider = { app?.hostCapabilities ?: HostCapabilities.conservative() },
+            guestAliveProvider = {
+                app?.vmInstanceManager?.isGuestAlive(profile.id) == true
+            }
         )
         display.console.setStatus("FLOATING WINDOW", "tap header to drag · mini nav below")
         display.console.setProgress(0.46f)

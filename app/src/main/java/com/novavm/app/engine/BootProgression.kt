@@ -12,7 +12,9 @@ data class BootStep(
     val status: String,
     val detail: String,
     val logLines: List<String> = emptyList(),
-    val holdMs: Long = 0L
+    val holdMs: Long = 0L,
+    /** Lets the console-only closing step show a full bar without being terminal. */
+    val progressOverride: Float? = null
 )
 
 /**
@@ -28,16 +30,36 @@ class BootProgression(
     val hostSummary: String = "",
     val vmName: String = "",
     val displayWidth: Int = 0,
-    val displayHeight: Int = 0
+    val displayHeight: Int = 0,
+    /** Static value used by JVM tests and callers without a live runtime. */
+    val guestAlive: Boolean = false,
+    /** Live query used by the display pipeline; overrides [guestAlive] when set. */
+    private val guestAliveProvider: () -> Boolean = { guestAlive }
 ) {
 
-    /** The five stages in order; the last one is always [BootStage.STAGE_5_READY]. */
-    fun steps(): List<BootStep> = listOf(
-        hostProbeStep(),
-        storageShareStep(),
-        hypervisorStep(),
-        displayBridgeStep(),
-        readyStep()
+    /**
+     * True only when a real qemu process owns the guest. Stage 5 and the
+     * "SYSTEM READY" text are emitted exclusively for that case.
+     */
+    fun hasGuest(): Boolean = guestAliveProvider()
+
+    /** Stages 1..4 always; stage 5 only with a live guest process. */
+    fun steps(): List<BootStep> = buildList {
+        add(hostProbeStep())
+        add(storageShareStep())
+        add(hypervisorStep())
+        add(displayBridgeStep())
+        if (hasGuest()) add(readyStep())
+    }
+
+    /** Terminal-looking console state used when no guest process was spawned. */
+    fun consoleOnlyStep(): BootStep = BootStep(
+        stage = BootStage.STAGE_4_DISPLAY_BRIDGE,
+        status = "CONSOLE ONLY",
+        detail = "No guest process attached; boot console is interactive",
+        logLines = listOf("[WARN] no guest booted; console-only session (ROM not executed)"),
+        holdMs = 0L,
+        progressOverride = 1f
     )
 
     /** Stage 5 upgrade used as soon as a live VNC/RFB guest is attached. */
@@ -122,8 +144,8 @@ class BootProgression(
     private fun readyStep(): BootStep = BootStep(
         stage = BootStage.STAGE_5_READY,
         status = "SYSTEM READY",
-        detail = "Interactive console active (VNC :$vncPort)",
-        logLines = listOf("[ OK ] boot sequence complete; console interactive"),
+        detail = "Guest process alive; VNC 127.0.0.1:$vncPort",
+        logLines = listOf("[ OK ] boot sequence complete; guest process alive"),
         holdMs = 0L
     )
 
@@ -146,7 +168,7 @@ class BootProgression(
  */
 fun BootStep.applyTo(console: BootConsoleRenderer): BootConsoleRenderer {
     logLines.forEach { line -> console.appendLine(line) }
-    console.setBootStage(stage, detail)
+    console.setBootStage(stage, detail, progressOverride)
     console.setStatus(status, detail)
     return console
 }
@@ -187,7 +209,12 @@ class BootStageRunner(
             if (step.holdMs > 0L) sleep(step.holdMs)
             if (cancelled()) return false
         }
-        rfbServerLabel()?.let { label -> apply(progression.rfbLiveStep(label)) }
+        val rfbLabel = rfbServerLabel()
+        when {
+            rfbLabel != null -> apply(progression.rfbLiveStep(rfbLabel))
+            // Without a live guest the sequence must never end at SYSTEM READY.
+            !progression.hasGuest() -> apply(progression.consoleOnlyStep())
+        }
         return true
     }
 }

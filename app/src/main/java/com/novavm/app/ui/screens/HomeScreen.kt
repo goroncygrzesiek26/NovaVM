@@ -585,13 +585,19 @@ private fun VmInstanceCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 ActionChip(
-                    icon = if (status == VmStatus.RUNNING || status == VmStatus.PAUSED) {
+                    icon = if (status == VmStatus.RUNNING || status == VmStatus.PAUSED ||
+                        status == VmStatus.CONSOLE_ONLY
+                    ) {
                         Icons.Default.Stop
                     } else {
                         Icons.Default.PlayArrow
                     },
-                    label = if (status == VmStatus.RUNNING || status == VmStatus.PAUSED) "Stop" else "Start",
-                    accent = if (status == VmStatus.RUNNING) NovaPalette.Coral else NovaPalette.Emerald,
+                    label = if (status == VmStatus.RUNNING || status == VmStatus.PAUSED ||
+                        status == VmStatus.CONSOLE_ONLY
+                    ) "Stop" else "Start",
+                    accent = if (status == VmStatus.RUNNING ||
+                        status == VmStatus.CONSOLE_ONLY
+                    ) NovaPalette.Coral else NovaPalette.Emerald,
                     onClick = onToggleRun
                 )
                 ActionChip(Icons.Default.OpenInFull, "Fullscreen", NovaPalette.Cyan, onOpenDisplay)

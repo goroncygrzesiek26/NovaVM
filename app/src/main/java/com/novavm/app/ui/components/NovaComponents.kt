@@ -29,6 +29,7 @@ fun vmStatusColor(status: VmStatus): Color = when (status) {
     VmStatus.RUNNING -> NovaPalette.Emerald
     VmStatus.STARTING -> NovaPalette.Cyan
     VmStatus.PAUSED -> NovaPalette.Amber
+    VmStatus.CONSOLE_ONLY -> NovaPalette.Amber
     VmStatus.ERROR -> NovaPalette.Coral
     VmStatus.STOPPED -> NovaPalette.TextMuted
 }
@@ -37,6 +38,7 @@ fun vmStatusLabel(status: VmStatus): String = when (status) {
     VmStatus.RUNNING -> "Running"
     VmStatus.STARTING -> "Starting"
     VmStatus.PAUSED -> "Paused"
+    VmStatus.CONSOLE_ONLY -> "Console only"
     VmStatus.ERROR -> "Error"
     VmStatus.STOPPED -> "Stopped"
 }

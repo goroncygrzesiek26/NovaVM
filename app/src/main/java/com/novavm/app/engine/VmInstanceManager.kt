@@ -39,7 +39,14 @@ data class VmRuntimeState(
     val errorMessage: String? = null,
     val consoleTail: List<String> = emptyList()
 ) {
-    val isRunning: Boolean get() = status == VmStatus.RUNNING || status == VmStatus.PAUSED
+    /** Session is active either with a real guest or in console-only mode. */
+    val isRunning: Boolean
+        get() = status == VmStatus.RUNNING || status == VmStatus.PAUSED ||
+            status == VmStatus.CONSOLE_ONLY
+
+    /** True only when an actual qemu process owns this VM. */
+    val guestAttached: Boolean
+        get() = status == VmStatus.RUNNING || status == VmStatus.PAUSED
 }
 
 /**
@@ -270,7 +277,7 @@ class VmInstanceManager(
         val profile = repository.get(vmId) ?: return false
         synchronized(lock) {
             val current = state(vmId) ?: return false
-            if (current.status == VmStatus.RUNNING || current.status == VmStatus.STARTING) return false
+            if (current.isRunning || current.status == VmStatus.STARTING) return false
 
             val capabilities = capabilitiesProvider()
             val backend = resolveBackend(profile, capabilities)
@@ -298,15 +305,19 @@ class VmInstanceManager(
             appendConsole(vmId, "Launching ${backend.backendName}: ${command.joinToString(" ")}")
 
             val process = launchQemuProcess(vmId, command, capabilities)
-            val pid = process?.let { pidOf(it) } ?: -1
+            // A Process object alone is not proof of a guest: it can be dead on
+            // arrival. Only a live process may be reported as RUNNING.
+            val guestAlive = process?.isAlive == true
+            val pid = if (guestAlive) pidOf(process!!) else -1
+            val status = if (guestAlive) VmStatus.RUNNING else VmStatus.CONSOLE_ONLY
 
             val effectiveBackend = buildString {
                 append(backend.backendName)
-                if (process == null) append(" (console fallback)")
+                if (!guestAlive) append(" (console fallback)")
             }
             update(vmId) {
                 it.copy(
-                    status = VmStatus.RUNNING,
+                    status = status,
                     backendName = effectiveBackend,
                     pid = pid,
                     startedAtEpochMs = clock(),
@@ -314,24 +325,36 @@ class VmInstanceManager(
                 )
             }
             when {
-                process != null -> appendConsole(
+                guestAlive -> appendConsole(
                     vmId,
-                    "[ OK ] guest process running (pid=$pid) on VNC ${profile.vncPort}"
+                    "[ OK ] guest process running " +
+                        "(pid=${if (pid > 0) pid.toString() else "unavailable"}) " +
+                        "on VNC ${profile.vncPort}"
                 )
 
                 capabilities.qemuBinaryPresent -> appendConsole(
                     vmId,
-                    "[WARN] qemu-system present but not launchable; boot console renderer active on VNC ${profile.vncPort}"
+                    "[WARN] qemu-system present but not launchable; console-only session on VNC ${profile.vncPort}"
                 )
 
                 else -> appendConsole(
                     vmId,
-                    "[ .. ] no qemu-system binary in sandbox; boot console renderer active on VNC ${profile.vncPort}"
+                    "[ .. ] no live qemu guest; console-only session on VNC ${profile.vncPort}"
                 )
             }
             syncVirtualLocation(vmId, reason = "start")
             return true
         }
+    }
+
+    /**
+     * True only while a real, live qemu process owns [vmId].
+     *
+     * Used by the boot display so it never announces SYSTEM READY for a
+     * console-only session.
+     */
+    fun isGuestAlive(vmId: String): Boolean = synchronized(lock) {
+        processes[vmId]?.isAlive == true
     }
 
     fun stop(vmId: String): Boolean {
@@ -357,7 +380,9 @@ class VmInstanceManager(
     fun pause(vmId: String): Boolean {
         val runtimeState = synchronized(lock) {
             val current = state(vmId) ?: return false
-            if (current.status != VmStatus.RUNNING) return false
+            if (current.status != VmStatus.RUNNING && current.status != VmStatus.CONSOLE_ONLY) {
+                return false
+            }
             current
         }
         val port = repository.get(vmId)?.qmpPort ?: runtimeState.qmpPort
@@ -366,7 +391,10 @@ class VmInstanceManager(
         if (applied == false) return false
         if (applied == null) appendConsole(vmId, "VM paused (QMP stop requested)")
         synchronized(lock) {
-            update(vmId) { it.copy(status = VmStatus.PAUSED) }
+            // Pausing a guest is a real state change; pausing a console-only
+            // session would falsely imply there is a guest to resume.
+            val next = if (isGuestAlive(vmId)) VmStatus.PAUSED else VmStatus.CONSOLE_ONLY
+            update(vmId) { it.copy(status = next) }
         }
         return true
     }
@@ -382,7 +410,8 @@ class VmInstanceManager(
         if (applied == false) return false
         if (applied == null) appendConsole(vmId, "VM resumed (QMP cont requested)")
         synchronized(lock) {
-            update(vmId) { it.copy(status = VmStatus.RUNNING) }
+            val next = if (isGuestAlive(vmId)) VmStatus.RUNNING else VmStatus.CONSOLE_ONLY
+            update(vmId) { it.copy(status = next) }
         }
         return true
     }
@@ -654,9 +683,35 @@ class VmInstanceManager(
                     "[WARN] qemu output pump stopped: ${error.message ?: error.javaClass.simpleName}"
                 )
             }
-            synchronized(lock) { if (processes[vmId] === process) processes.remove(vmId) }
+            val wasTracked = synchronized(lock) {
+                if (processes[vmId] === process) {
+                    processes.remove(vmId)
+                    true
+                } else {
+                    false
+                }
+            }
             val exit = runCatching { process.exitValue() }.getOrDefault(-1)
             appendConsole(vmId, "[ .. ] qemu process exited (code=$exit)")
+            // A guest that exited on its own is not "Running" any more. A VM
+            // stopped by the user has already been removed from `processes`,
+            // so `wasTracked` keeps this from overwriting the STOPPED state.
+            if (wasTracked) {
+                synchronized(lock) {
+                    val current = state(vmId)
+                    if (current?.status == VmStatus.RUNNING ||
+                        current?.status == VmStatus.STARTING
+                    ) {
+                        update(vmId) {
+                            it.copy(
+                                status = VmStatus.ERROR,
+                                pid = -1,
+                                errorMessage = "qemu process exited (code=$exit)"
+                            )
+                        }
+                    }
+                }
+            }
         }, "NovaVM-Qemu-$vmId").apply {
             isDaemon = true
             start()
@@ -678,10 +733,29 @@ class VmInstanceManager(
      * that is not part of every Android platform stub, and spawning must never
      * fail just because a PID is unavailable.
      */
-    private fun pidOf(process: Process): Int = runCatching {
-        val value = process.javaClass.methods
-            .firstOrNull { it.name == "pid" && it.parameterCount == 0 }
-            ?.invoke(process)
-        (value as? Number)?.toInt() ?: -1
-    }.getOrDefault(-1)
+    private fun pidOf(process: Process): Int {
+        runCatching {
+            val value = process.javaClass.methods
+                .firstOrNull { it.name == "pid" && it.parameterCount == 0 }
+                ?.invoke(process)
+            (value as? Number)?.toInt()
+        }.getOrNull()?.let { if (it > 0) return it }
+
+        // Android's ProcessImpl predates Java 9's Process.pid() but keeps a
+        // private `pid` field; reflect it before giving up on the real PID.
+        runCatching {
+            var type: Class<*>? = process.javaClass
+            while (type != null) {
+                val current = type ?: break
+                val field = runCatching { current.getDeclaredField("pid") }.getOrNull()
+                if (field != null) {
+                    field.isAccessible = true
+                    val value = field.get(process) as? Number
+                    if (value != null && value.toInt() > 0) return value.toInt()
+                }
+                type = current.superclass as? Class<*>
+            }
+        }
+        return -1
+    }
 }

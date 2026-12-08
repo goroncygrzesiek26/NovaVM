@@ -43,6 +43,12 @@ enum class VmStatus {
     STARTING,
     RUNNING,
     PAUSED,
+    /**
+     * Session is alive but no guest process was spawned (no QEMU binary, spawn
+     * denied, etc.). The interactive boot console is shown instead; this is
+     * deliberately a distinct status so the UI never claims a guest is running.
+     */
+    CONSOLE_ONLY,
     ERROR
 }
 

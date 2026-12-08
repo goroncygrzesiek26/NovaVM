@@ -269,14 +269,21 @@ class QemuBackend(private val logger: (String) -> Unit = {}) : VmBackend {
     internal fun classifyBootMedia(romPath: String): BootMediaKind {
         if (romPath.isBlank()) return BootMediaKind.NONE
         val lower = romPath.lowercase(Locale.US)
+        // Catalog images may carry .xz/.gz on the outside; classify by the
+        // inner image name so `system.img.xz` is not passed to QEMU as -kernel.
+        val inner = when {
+            lower.endsWith(".xz") -> lower.removeSuffix(".xz")
+            lower.endsWith(".gz") -> lower.removeSuffix(".gz")
+            else -> lower
+        }
         return when {
-            lower.endsWith(".iso") -> BootMediaKind.ISO
-            lower.endsWith(".img") ||
-                lower.endsWith(".qcow2") ||
-                lower.endsWith(".raw") ||
-                lower.endsWith(".vhd") ||
-                lower.endsWith(".vhdx") ||
-                lower.endsWith(".vmdk") -> BootMediaKind.DISK_IMAGE
+            inner.endsWith(".iso") -> BootMediaKind.ISO
+            inner.endsWith(".img") ||
+                inner.endsWith(".qcow2") ||
+                inner.endsWith(".raw") ||
+                inner.endsWith(".vhd") ||
+                inner.endsWith(".vhdx") ||
+                inner.endsWith(".vmdk") -> BootMediaKind.DISK_IMAGE
             else -> BootMediaKind.KERNEL
         }
     }
