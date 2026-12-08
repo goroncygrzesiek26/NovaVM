@@ -107,18 +107,28 @@ object RuntimeCatalog {
         ),
         RuntimePackageItem(
             id = "termux-qemu-aarch64",
-            name = "Termux QEMU ARM64 Package",
-            version = "qemu-system-aarch64-headless 11.1.4",
+            name = "Termux QEMU ARM64 (Full / Non-Headless)",
+            version = "qemu-system-aarch64 11.1.4 (termux-x11)",
             kind = RuntimeAssetKind.RUNTIME_BUNDLE,
-            targetFileName = "qemu-system-aarch64-headless.deb",
-            description = "Official Termux qemu-system-aarch64-headless package. " +
+            targetFileName = "qemu-system-aarch64.deb",
+            description = "Official Termux X11 full (non-headless) qemu-system-aarch64 package with SDL2, GTK3, VirGL, and SPICE display support. " +
                 "Extracting it provides the qemu-system-aarch64 ELF executable under usr/bin, " +
-                "which the runtime installer selects by allowlist, writes to runtime/bin/, and marks executable. " +
-                "For qemu-system-x86_64 pick the item below, and for qemu-img use qemu-utils from the same repo (see guide below); " +
-                "with all three installed, both ARM64 and x86_64 VMs can boot. ~32 MB.",
-            downloadUrl = "https://mirrors.ustc.edu.cn/termux/apt/termux-main/pool/main/q/qemu-system-aarch64-headless/qemu-system-aarch64-headless_1%3a11.1.4_aarch64.deb",
-            mirrorUrl = "https://packages.termux.dev/apt/termux-main/pool/main/q/qemu-system-aarch64-headless/qemu-system-aarch64-headless_1%3a11.1.4_aarch64.deb",
-            approxSizeMb = 32,
+                "which the runtime installer writes to runtime/bin/ and marks executable. ~34 MB.",
+            downloadUrl = "https://packages.termux.dev/apt/termux-x11/pool/main/q/qemu-system-aarch64/qemu-system-aarch64_1%3a11.1.4_aarch64.deb",
+            mirrorUrl = "https://mirrors.ustc.edu.cn/termux/apt/termux-x11/pool/main/q/qemu-system-aarch64/qemu-system-aarch64_1%3a11.1.4_aarch64.deb",
+            approxSizeMb = 34,
+            isArchive = true
+        ),
+        RuntimePackageItem(
+            id = "termux-qemu-common",
+            name = "Termux QEMU Common & BIOS",
+            version = "qemu-common 11.1.4",
+            kind = RuntimeAssetKind.RUNTIME_BUNDLE,
+            targetFileName = "qemu-common.deb",
+            description = "Shared QEMU ROMs, keymaps, and BIOS firmware required by non-headless qemu-system-aarch64.",
+            downloadUrl = "https://packages.termux.dev/apt/termux-main/pool/main/q/qemu-common/qemu-common_1%3a11.1.4_aarch64.deb",
+            mirrorUrl = "https://mirrors.ustc.edu.cn/termux/apt/termux-main/pool/main/q/qemu-common/qemu-common_1%3a11.1.4_aarch64.deb",
+            approxSizeMb = 12,
             isArchive = true
         ),
         RuntimePackageItem(

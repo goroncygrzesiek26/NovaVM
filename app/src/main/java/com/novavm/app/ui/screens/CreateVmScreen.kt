@@ -290,8 +290,19 @@ fun CreateVmScreen(
             }
         }
 
-        item {
-            FormCard(title = "Hardware") {
+        if (backend == VmBackendType.AEMU) {
+            item {
+                FormCard(title = "AEMU Engine") {
+                    Text(
+                        text = "Display resolution, DPI, RAM, Mobile Data (RIL), VPN, Magisk Root, and hardware passthrough are configured directly in VM Settings (image.json) after creation.",
+                        color = NovaPalette.TextSecondary,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+        } else {
+            item {
+                FormCard(title = "Hardware") {
                 SliderField(
                     label = "CPU Cores",
                     valueText = "$cpuCores cores",
@@ -460,6 +471,7 @@ fun CreateVmScreen(
                 ToggleRow("SELinux Permissive Mode", selinuxPermissive) { selinuxPermissive = it }
                 ToggleRow("MagiskHide (Hide Root)", magiskHide) { magiskHide = it }
             }
+        }
         }
 
         item {
