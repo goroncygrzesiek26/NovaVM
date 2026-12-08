@@ -15,12 +15,14 @@ import urllib.request
 import zipfile
 from collections import deque
 
-REPO_BASE = "https://packages.termux.dev/apt/termux-main"
-PACKAGES_URL = f"{REPO_BASE}/dists/stable/main/binary-aarch64/Packages"
+REPOS = [
+    ("https://packages.termux.dev/apt/termux-main", "dists/stable/main/binary-aarch64/Packages"),
+    ("https://packages.termux.dev/apt/termux-x11", "dists/x11/main/binary-aarch64/Packages"),
+]
 
 ROOT_PACKAGES = [
-    "qemu-system-aarch64-headless",
-    "qemu-system-x86-64-headless",
+    "qemu-system-aarch64",
+    "qemu-system-x86-64",
     "qemu-utils",
     "qemu-common",
 ]
@@ -108,12 +110,17 @@ def main() -> int:
     os.makedirs(os.path.dirname(out_zip), exist_ok=True)
 
     with tempfile.TemporaryDirectory(prefix="novavm-qemu-libs-") as tmp:
-        pkg_index_path = os.path.join(tmp, "Packages")
-        print(f"Downloading Termux Packages index...")
-        download(PACKAGES_URL, pkg_index_path)
-        with open(pkg_index_path, "r", encoding="utf-8", errors="replace") as f:
-            pkgs = parse_packages(f.read())
-        print(f"Parsed {len(pkgs)} packages from Termux index.")
+        pkgs: dict[str, dict[str, str]] = {}
+        for idx, (repo_base, rel_index) in enumerate(REPOS):
+            pkg_index_path = os.path.join(tmp, f"Packages_{idx}")
+            print(f"Downloading Termux Packages index from {repo_base}...")
+            download(f"{repo_base}/{rel_index}", pkg_index_path)
+            with open(pkg_index_path, "r", encoding="utf-8", errors="replace") as f:
+                parsed = parse_packages(f.read())
+            for k, v in parsed.items():
+                v["_repo_base"] = repo_base
+                pkgs[k] = v
+        print(f"Parsed {len(pkgs)} packages across Termux main + x11 indexes.")
 
         # Resolve transitive package dependency graph.
         needed_pkgs: list[str] = []
@@ -141,7 +148,7 @@ def main() -> int:
             if not rel_url:
                 continue
             deb_path = os.path.join(debs_dir, f"{name}.deb")
-            download(f"{REPO_BASE}/{rel_url}", deb_path)
+            download(f"{pkgs[name]['_repo_base']}/{rel_url}", deb_path)
             subprocess.check_call(["dpkg-deb", "-x", deb_path, root_fs])
 
         usr_dir = os.path.join(root_fs, "data", "data", "com.termux", "files", "usr")
