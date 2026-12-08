@@ -112,6 +112,7 @@ import com.novavm.app.overlay.KeepAliveService
 import com.novavm.app.ui.NovaUiState
 import com.novavm.app.ui.NovaVmViewModel
 import com.novavm.app.ui.components.InteractiveGeoMap
+import com.novavm.app.data.VmBackendType
 import com.novavm.app.ui.components.MapInteractionMode
 import com.novavm.app.ui.components.NovaTag
 import com.novavm.app.ui.components.StatusPill
@@ -122,14 +123,18 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private val detailTabs = listOf(
-    "Hardware",
-    "Device Spoof",
-    "Location",
-    "Root & Xposed",
-    "VMOS Extras",
-    "Snapshots & Logs",
-    "Terminal & Ports"
+private val aemuDetailTabs = listOf(
+    "General & HW",
+    "Identity & GPS",
+    "Guest & Modules",
+    "Logcat & Logs"
+)
+
+private val qemuDetailTabs = listOf(
+    "General & HW",
+    "Identity & GPS",
+    "Guest & Modules",
+    "Logs, QMP & Ports"
 )
 
 @Composable
@@ -238,35 +243,40 @@ fun VmDetailScreen(
             }
         }
 
+        val isAemu = profile.backendType == VmBackendType.AEMU || profile.aemuImageId.isNotBlank()
+        val activeTabs = if (isAemu) aemuDetailTabs else qemuDetailTabs
+        val safeTab = tab.coerceIn(0, activeTabs.lastIndex)
+
         ScrollableTabRow(
-            selectedTabIndex = tab,
+            selectedTabIndex = safeTab,
             containerColor = NovaPalette.Background,
             contentColor = NovaPalette.Cyan,
             edgePadding = 8.dp
         ) {
-            detailTabs.forEachIndexed { index, title ->
+            activeTabs.forEachIndexed { index, title ->
                 Tab(
-                    selected = tab == index,
+                    selected = safeTab == index,
                     onClick = { tab = index },
                     text = {
                         Text(
                             text = title,
                             fontSize = 12.sp,
-                            fontWeight = if (tab == index) FontWeight.SemiBold else FontWeight.Normal
+                            fontWeight = if (safeTab == index) FontWeight.SemiBold else FontWeight.Normal
                         )
                     }
                 )
             }
         }
 
-        when (tab) {
+        when (safeTab) {
             0 -> HardwareTab(profile, vm)
-            1 -> SpoofTab(profile, vm)
-            2 -> VirtualLocationTab(profile, state, vm)
-            3 -> RootTab(profile, state, vm)
-            4 -> VmosTab(profile, vm)
-            5 -> SnapshotLogTab(profile, state, vm)
-            else -> TerminalPortTab(profile, vm)
+            1 -> IdentityAndLocationTab(profile, state, vm)
+            2 -> RootTab(profile, state, vm)
+            else -> if (isAemu) {
+                AemuDiagnosticsTab(profile, state, vm)
+            } else {
+                QemuDiagnosticsTab(profile, state, vm)
+            }
         }
     }
 }
@@ -2238,3 +2248,208 @@ private fun detailChipColors() = FilterChipDefaults.filterChipColors(
     labelColor = NovaPalette.TextSecondary,
     containerColor = NovaPalette.SurfaceMuted.copy(alpha = 0.4f)
 )
+
+
+@Composable
+private fun IdentityAndLocationTab(
+    profile: VmProfile,
+    state: NovaUiState,
+    vm: NovaVmViewModel
+) {
+    var subTab by remember { mutableStateOf(0) }
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip(
+                selected = subTab == 0,
+                onClick = { subTab = 0 },
+                label = { Text("Device Identity", fontSize = 12.sp) },
+                modifier = Modifier.weight(1f)
+            )
+            FilterChip(
+                selected = subTab == 1,
+                onClick = { subTab = 1 },
+                label = { Text("Virtual GPS & Map", fontSize = 12.sp) },
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Box(Modifier.weight(1f)) {
+            if (subTab == 0) {
+                SpoofTab(profile, vm)
+            } else {
+                VirtualLocationTab(profile, state, vm)
+            }
+        }
+    }
+}
+
+@Composable
+private fun QemuDiagnosticsTab(
+    profile: VmProfile,
+    state: NovaUiState,
+    vm: NovaVmViewModel
+) {
+    var subTab by remember { mutableStateOf(0) }
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip(
+                selected = subTab == 0,
+                onClick = { subTab = 0 },
+                label = { Text("Snapshots & Logs", fontSize = 12.sp) },
+                modifier = Modifier.weight(1f)
+            )
+            FilterChip(
+                selected = subTab == 1,
+                onClick = { subTab = 1 },
+                label = { Text("QMP & Ports", fontSize = 12.sp) },
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Box(Modifier.weight(1f)) {
+            if (subTab == 0) {
+                SnapshotLogTab(profile, state, vm)
+            } else {
+                TerminalPortTab(profile, vm)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AemuDiagnosticsTab(
+    profile: VmProfile,
+    state: NovaUiState,
+    vm: NovaVmViewModel
+) {
+    val clipboard = LocalClipboardManager.current
+    val runtime = state.runtimeOf(profile.id)
+    var showLogcat by remember { mutableStateOf(true) }
+    val buffers = listOf("main", "system", "radio")
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 32.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = NovaPalette.Surface),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "AEMU Engine Diagnostics",
+                        color = NovaPalette.Cyan,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "Image ID: ${profile.aemuImageId.ifBlank { "(unassigned)" }}",
+                        color = NovaPalette.TextSecondary,
+                        fontSize = 12.sp,
+                        fontFamily = FontFamily.Monospace
+                    )
+                    Text(
+                        text = "Status: ${runtime?.status?.name ?: "STOPPED"} · Backend: ${runtime?.backendName ?: "AEMU"}",
+                        color = NovaPalette.TextMuted,
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace
+                    )
+                    if (!runtime?.errorMessage.isNullOrBlank()) {
+                        Text(
+                            text = "Error: ${runtime?.errorMessage}",
+                            color = NovaPalette.Coral,
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FilterChip(
+                    selected = showLogcat,
+                    onClick = { showLogcat = true },
+                    label = { Text("Guest Logcat (${state.guestLogcat.size})", fontSize = 12.sp) }
+                )
+                FilterChip(
+                    selected = !showLogcat,
+                    onClick = { showLogcat = false },
+                    label = { Text("Engine Console (${state.consoleLog.size})", fontSize = 12.sp) }
+                )
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = {
+                    val lines = if (showLogcat) state.guestLogcat else state.consoleLog
+                    clipboard.setText(AnnotatedString(lines.joinToString("\n")))
+                }) {
+                    Text("Copy", color = NovaPalette.Cyan, fontSize = 12.sp)
+                }
+            }
+        }
+
+        if (showLogcat) {
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    buffers.forEach { buf ->
+                        FilterChip(
+                            selected = state.guestLogcatBuffer == buf,
+                            onClick = { vm.setGuestLogcatBuffer(buf) },
+                            label = { Text(buf, fontSize = 11.sp) }
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            val lines = if (showLogcat) state.guestLogcat.takeLast(120) else state.consoleLog.takeLast(120)
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF0A0F14)),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(12.dp)) {
+                    if (lines.isEmpty()) {
+                        Text(
+                            text = if (showLogcat) {
+                                "No guest logcat records yet. Start the AEMU VM to stream dev/log/${state.guestLogcatBuffer}."
+                            } else {
+                                "No engine console logs yet."
+                            },
+                            color = NovaPalette.TextMuted,
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    } else {
+                        Text(
+                            text = lines.joinToString("\n"),
+                            color = NovaPalette.TextSecondary,
+                            fontSize = 10.sp,
+                            fontFamily = FontFamily.Monospace,
+                            lineHeight = 14.sp
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

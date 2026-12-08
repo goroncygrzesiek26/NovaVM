@@ -167,8 +167,14 @@ fun HomeScreen(
             if (state.vms.isEmpty()) {
                 item {
                     EmptyStateCard(
+                        hasAemuImages = state.aemuImages.isNotEmpty(),
                         onQuickCreate = {
-                            vm.quickCreateDefaultVm { id -> onOpenDisplay(id) }
+                            val firstAemu = state.aemuImages.firstOrNull()
+                            if (firstAemu != null) {
+                                vm.createVmFromAemuImage(firstAemu) { id -> onOpenDisplay(id) }
+                            } else {
+                                onOpenCreate()
+                            }
                         },
                         onOpenCreate = onOpenCreate
                     )
@@ -407,19 +413,15 @@ private fun CapabilityCard(state: NovaUiState, onRefresh: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CapabilityBadge(
-                    label = "KVM",
-                    value = if (caps.kvmAvailable) "Available" else "TCG Software",
-                    accent = if (caps.kvmAvailable) NovaPalette.Emerald else NovaPalette.Amber,
+                    label = "AEMU",
+                    value = "Embedded · ${state.aemuImages.size} img",
+                    accent = if (state.aemuImages.isNotEmpty()) NovaPalette.Emerald else NovaPalette.Cyan,
                     modifier = Modifier.weight(1f)
                 )
                 CapabilityBadge(
-                    label = "AVF",
-                    value = when {
-                        caps.avfUsable -> "Available"
-                        caps.sdkInt >= 33 -> "Detected / Disabled"
-                        else -> "Android 13+ Required"
-                    },
-                    accent = if (caps.avfUsable) NovaPalette.Emerald else NovaPalette.TextSecondary,
+                    label = "KVM",
+                    value = if (caps.kvmAvailable) "Available" else "TCG Software",
+                    accent = if (caps.kvmAvailable) NovaPalette.Emerald else NovaPalette.Amber,
                     modifier = Modifier.weight(1f)
                 )
                 CapabilityBadge(
@@ -434,7 +436,11 @@ private fun CapabilityCard(state: NovaUiState, onRefresh: () -> Unit) {
 }
 
 @Composable
-private fun EmptyStateCard(onQuickCreate: () -> Unit, onOpenCreate: () -> Unit) {
+private fun EmptyStateCard(
+    hasAemuImages: Boolean,
+    onQuickCreate: () -> Unit,
+    onOpenCreate: () -> Unit
+) {
     Card(
         colors = CardDefaults.cardColors(containerColor = NovaPalette.Surface),
         shape = RoundedCornerShape(16.dp),
@@ -468,18 +474,24 @@ private fun EmptyStateCard(onQuickCreate: () -> Unit, onOpenCreate: () -> Unit) 
                 fontWeight = FontWeight.SemiBold
             )
             Text(
-                text = "Create a default Pixel 8 Pro VM in one tap, or customize hardware specs",
+                text = if (hasAemuImages) {
+                    "Launch a VM from your imported Android rootfs, or customize specs"
+                } else {
+                    "Import an Android 12 rootfs in the ROMs tab, then create your first AEMU VM"
+                },
                 color = NovaPalette.TextMuted,
                 fontSize = 12.sp,
                 modifier = Modifier.padding(top = 4.dp)
             )
             Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TextButton(onClick = onQuickCreate) {
-                    Text("Quick Create Default", color = NovaPalette.Cyan)
+                if (hasAemuImages) {
+                    TextButton(onClick = onQuickCreate) {
+                        Text("Quick Create AEMU VM", color = NovaPalette.Cyan)
+                    }
                 }
                 TextButton(onClick = onOpenCreate) {
-                    Text("Custom Create", color = NovaPalette.TextSecondary)
+                    Text("Create VM", color = if (hasAemuImages) NovaPalette.TextSecondary else NovaPalette.Cyan)
                 }
             }
         }

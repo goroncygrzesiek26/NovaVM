@@ -95,6 +95,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.novavm.app.MainActivity
 import com.novavm.app.NovaVmApp
+import com.novavm.app.data.VmBackendType
 import com.novavm.app.data.VmProfile
 import com.novavm.app.engine.RfbProtocol
 import com.novavm.app.location.GeoMath
@@ -508,6 +509,14 @@ class VmDisplayActivity : ComponentActivity() {
 
     /** Console / Desktop toggle: switches between the raw boot console and the sandbox desktop. */
     private fun toggleConsoleMode() {
+        Toast.makeText(
+            this,
+            "Real framebuffer display is always active",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
+    private fun unusedLegacyToggleConsoleMode() {
         if (!bootCompleted) {
             Toast.makeText(this, "Boot not finished yet; only the console view is available", Toast.LENGTH_SHORT).show()
             return
@@ -1049,13 +1058,19 @@ private fun VmDisplayScreen(
             .fillMaxSize()
             .background(Color.Black)
     ) {
+        val isAemuVm = profile.backendType == VmBackendType.AEMU || profile.aemuImageId.isNotBlank()
         AndroidView(
             factory = { context ->
+                val aemu = NovaVmApp.from(context).aemuEngineAdapter
                 FrameLayout(context).apply {
                     val surfaceView = SurfaceView(context)
                     surfaceView.holder.addCallback(object : SurfaceHolder.Callback {
                         override fun surfaceCreated(holder: SurfaceHolder) {
-                            pipeline.attach(holder.surface)
+                            if (isAemuVm) {
+                                aemu.attachSurface(holder.surface)
+                            } else {
+                                pipeline.attach(holder.surface)
+                            }
                         }
 
                         override fun surfaceChanged(
@@ -1064,16 +1079,52 @@ private fun VmDisplayScreen(
                             width: Int,
                             height: Int
                         ) {
-                            pipeline.attach(holder.surface)
+                            if (isAemuVm) {
+                                aemu.attachSurface(holder.surface)
+                            } else {
+                                pipeline.attach(holder.surface)
+                            }
                         }
 
                         override fun surfaceDestroyed(holder: SurfaceHolder) {
-                            pipeline.attach(null)
+                            if (isAemuVm) {
+                                aemu.attachSurface(null)
+                            } else {
+                                pipeline.attach(null)
+                            }
                         }
                     })
                     surfaceView.setOnTouchListener { view, event ->
                         view.parent?.requestDisallowInterceptTouchEvent(true)
-                        handlePipelineTouch(pipeline, view as android.view.View, event)
+                        if (isAemuVm) {
+                            val w = view.width.coerceAtLeast(1)
+                            val h = view.height.coerceAtLeast(1)
+                            val guestW = profile.hardware.width.coerceAtLeast(1)
+                            val guestH = profile.hardware.height.coerceAtLeast(1)
+                            val action = event.actionMasked
+                            val points = if (action == android.view.MotionEvent.ACTION_UP ||
+                                action == android.view.MotionEvent.ACTION_CANCEL
+                            ) {
+                                emptyList()
+                            } else {
+                                val upIndex = if (action == android.view.MotionEvent.ACTION_POINTER_UP) {
+                                    event.actionIndex
+                                } else {
+                                    -1
+                                }
+                                (0 until event.pointerCount)
+                                    .filter { it != upIndex }
+                                    .map { idx ->
+                                        val gx = ((event.getX(idx) / w) * guestW).toInt().coerceIn(0, guestW - 1)
+                                        val gy = ((event.getY(idx) / h) * guestH).toInt().coerceIn(0, guestH - 1)
+                                        Triple(event.getPointerId(idx), gx, gy)
+                                    }
+                            }
+                            aemu.sendTouch(points)
+                            true
+                        } else {
+                            handlePipelineTouch(pipeline, view as android.view.View, event)
+                        }
                     }
                     addView(
                         surfaceView,

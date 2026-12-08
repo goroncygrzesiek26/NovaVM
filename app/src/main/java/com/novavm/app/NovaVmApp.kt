@@ -12,6 +12,7 @@ import com.novavm.app.data.VmBackendType
 import com.novavm.app.data.VmHardwareConfig
 import com.novavm.app.data.VmProfile
 import com.novavm.app.data.VmRepository
+import com.novavm.app.engine.AemuEngineAdapter
 import com.novavm.app.engine.HostCapabilities
 import com.novavm.app.engine.QmpTerminalController
 import com.novavm.app.engine.RuntimeSetupManager
@@ -85,12 +86,16 @@ class NovaVmApp : Application() {
     /** Mock GPS renderer shared by the ViewModel, the display HUD and tests. */
     val virtualGpsEngine: VirtualGpsEngine by lazy { VirtualGpsEngine() }
 
+    /** Embedded AEmulator (`:aemu:app`) lifecycle, import, display, input & logcat adapter. */
+    val aemuEngineAdapter: AemuEngineAdapter by lazy { AemuEngineAdapter(this) }
+
     val vmInstanceManager: VmInstanceManager by lazy {
         VmInstanceManager(
             repository = vmRepository,
             capabilitiesProvider = { hostCapabilities },
             virtualGps = virtualGpsEngine,
-            runtimeSetup = runtimeSetupManager
+            runtimeSetup = runtimeSetupManager,
+            aemuAdapter = aemuEngineAdapter
         ).also { manager ->
             runCatching { manager.refresh() }
         }

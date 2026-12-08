@@ -76,6 +76,7 @@ import com.novavm.app.data.RomCatalogItem
 import com.novavm.app.data.RomDownloadState
 import com.novavm.app.data.RomDownloader
 import com.novavm.app.data.VmArchitecture
+import com.novavm.app.engine.AemuImageSummary
 import com.novavm.app.engine.DiskImageInfo
 import com.novavm.app.engine.RuntimeCatalog
 import com.novavm.app.engine.RuntimePackageItem
@@ -131,6 +132,12 @@ fun RomManagerScreen(
         if (uri != null) vm.importRom(uri, arch)
     }
 
+    val aemuPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) vm.importAemuImage(uri)
+    }
+
     val runtimeZipPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -165,12 +172,23 @@ fun RomManagerScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "// .qcow2 / .img / .iso Local Images · QEMU Runtime · Open-Source ROM Catalog",
+                    text = "// Android Rootfs (AEMU) · .qcow2 / .img / .iso · QEMU Runtime & Catalog",
                     color = NovaPalette.TextMuted,
                     fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace
                 )
             }
+        }
+
+        item {
+            AemuRootfsSection(
+                images = state.aemuImages,
+                importProgress = state.aemuImportProgress,
+                importStage = state.aemuImportStage,
+                onImportClick = { aemuPicker.launch(arrayOf("*/*")) },
+                onCreateVm = { img -> vm.createVmFromAemuImage(img) },
+                onDelete = { img -> vm.deleteAemuImage(img.id) }
+            )
         }
 
         // ------------------------------------------------ QEMU runtime & firmware
@@ -1270,5 +1288,127 @@ private fun filterCatalog(
             else -> item.architecture == VmArchitecture.X86_64
         }
         categoryOk && archOk && matchesQuery(item, query)
+    }
+}
+
+
+@Composable
+private fun AemuRootfsSection(
+    images: List<AemuImageSummary>,
+    importProgress: Float?,
+    importStage: String,
+    onImportClick: () -> Unit,
+    onCreateVm: (AemuImageSummary) -> Unit,
+    onDelete: (AemuImageSummary) -> Unit
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = NovaPalette.Surface),
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, NovaPalette.Cyan.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Android Rootfs (AEMU Engine)",
+                        color = NovaPalette.Cyan,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "Recommended · Android 12 (n64-31) & .zip / .tar.gz / .img / .7z",
+                        color = NovaPalette.TextMuted,
+                        fontSize = 11.sp
+                    )
+                }
+                Button(
+                    onClick = onImportClick,
+                    enabled = importProgress == null,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = NovaPalette.Cyan,
+                        contentColor = Color(0xFF04121C)
+                    ),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text("Import", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                }
+            }
+
+            if (importProgress != null) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = importStage.ifBlank { "Importing Android rootfs…" },
+                        color = NovaPalette.TextSecondary,
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace
+                    )
+                    LinearProgressIndicator(
+                        progress = { importProgress.coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = NovaPalette.Cyan,
+                        trackColor = NovaPalette.SurfaceElevated
+                    )
+                }
+            }
+
+            if (images.isEmpty()) {
+                Text(
+                    text = "No AEMU Android images imported yet. Tap Import to add an Android 12 rootfs or ROM archive.",
+                    color = NovaPalette.TextMuted,
+                    fontSize = 12.sp
+                )
+            } else {
+                images.forEach { img ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(NovaPalette.SurfaceElevated)
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = img.name,
+                                color = NovaPalette.TextPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                NovaTag("API ${img.api}", NovaPalette.Cyan)
+                                NovaTag(img.engine, NovaPalette.Emerald)
+                                NovaTag(img.abi, NovaPalette.TextSecondary)
+                                if (img.sizeBytes > 0L) {
+                                    NovaTag(formatBytes(img.sizeBytes), NovaPalette.TextMuted)
+                                }
+                            }
+                        }
+                        TextButton(onClick = { onCreateVm(img) }) {
+                            Text("Create VM", color = NovaPalette.Cyan, fontSize = 12.sp)
+                        }
+                        IconButton(onClick = { onDelete(img) }) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = "Delete image",
+                                tint = NovaPalette.Coral,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }

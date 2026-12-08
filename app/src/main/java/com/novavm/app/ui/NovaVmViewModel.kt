@@ -33,6 +33,7 @@ import com.novavm.app.data.VmHardwareConfig
 import com.novavm.app.data.VmPrivacyLockConfig
 import com.novavm.app.data.VmProfile
 import com.novavm.app.data.VmRepository
+import com.novavm.app.engine.AemuImageSummary
 import com.novavm.app.engine.DiskImageInfo
 import com.novavm.app.engine.HostCapabilities
 import com.novavm.app.engine.NativeEngine
@@ -75,8 +76,9 @@ data class UiMessage(
 data class VmDraft(
     val name: String = "NovaVM VM",
     val architecture: VmArchitecture = VmArchitecture.ARM64,
-    val backendType: VmBackendType = VmBackendType.AUTO,
+    val backendType: VmBackendType = VmBackendType.AEMU,
     val romPath: String = "",
+    val aemuImageId: String = "",
     val hardware: VmHardwareConfig = VmHardwareConfig(),
     val deviceSpoof: DeviceSpoofConfig = DeviceSpoofConfig(),
     val rootXposed: RootXposedConfig = RootXposedConfig(rootEnabled = true),
@@ -88,6 +90,9 @@ data class NovaUiState(
     val runtimes: Map<String, VmRuntimeState> = emptyMap(),
     val capabilities: HostCapabilities = HostCapabilities.conservative(),
     val importedRoms: List<ImportedRom> = emptyList(),
+    val aemuImages: List<AemuImageSummary> = emptyList(),
+    val aemuImportProgress: Float? = null,
+    val aemuImportStage: String = "",
     val romCatalog: List<RomCatalogItem> = emptyList(),
     val romProbes: Map<String, DiskImageInfo> = emptyMap(),
     val messages: List<UiMessage> = emptyList(),
@@ -96,6 +101,8 @@ data class NovaUiState(
     val apkFiles: List<SharedFileInfo> = emptyList(),
     val adbInstallCommands: List<String> = emptyList(),
     val consoleLog: List<String> = emptyList(),
+    val guestLogcat: List<String> = emptyList(),
+    val guestLogcatBuffer: String = "main",
     val bootScriptPreview: String = "",
     val modules: List<String> = emptyList(),
     val gpsNmeaLines: List<String> = emptyList(),
@@ -181,7 +188,14 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
                 val vmId = _state.value.selectedVmId
                 if (vmId != null) {
                     val logs = runCatching { app.vmInstanceManager.consoleLog(vmId) }.getOrDefault(emptyList())
-                    _state.update { it.copy(consoleLog = logs) }
+                    val selected = _state.value.selectedVm
+                    val buffer = _state.value.guestLogcatBuffer
+                    val logcat = if (selected != null && selected.aemuImageId.isNotBlank()) {
+                        onDisk { app.aemuEngineAdapter.tailGuestLog(selected.aemuImageId, buffer) }
+                    } else {
+                        emptyList()
+                    }
+                    _state.update { it.copy(consoleLog = logs, guestLogcat = logcat) }
                 }
                 delay(1_400L)
             }
@@ -228,6 +242,9 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
             val profiles = onDisk { app.vmRepository.loadAll() }
             app.vmInstanceManager.refresh()
             val roms = onDisk { app.romRepository.imported() }
+            val aemuImages = onDisk {
+                runCatching { app.aemuEngineAdapter.listImages() }.getOrDefault(emptyList())
+            }
             val probes = onDisk {
                 roms.associate { rom -> rom.id to NativeEngine.probeDiskImage(rom.absolutePath) }
             }
@@ -235,6 +252,7 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
                 it.copy(
                     vms = profiles,
                     importedRoms = roms,
+                    aemuImages = aemuImages,
                     romProbes = probes,
                     romCatalog = app.romRepository.catalog,
                     capabilities = app.hostCapabilities,
@@ -252,6 +270,80 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
     fun selectedProfile(vmId: String): VmProfile? =
         _state.value.vms.firstOrNull { it.id == vmId }
 
+    // ------------------------------------------------------------- AEMU images
+
+    fun setGuestLogcatBuffer(buffer: String) {
+        _state.update { it.copy(guestLogcatBuffer = buffer) }
+        val selected = _state.value.selectedVm ?: return
+        if (selected.aemuImageId.isNotBlank()) {
+            io {
+                val lines = onDisk { app.aemuEngineAdapter.tailGuestLog(selected.aemuImageId, buffer) }
+                _state.update { it.copy(guestLogcat = lines) }
+            }
+        }
+    }
+
+    fun importAemuImage(uri: Uri) {
+        val name = displayName(uri)
+        _state.update { it.copy(aemuImportProgress = 0f, aemuImportStage = "Preparing $name…") }
+        io {
+            try {
+                val imported = onDisk {
+                    app.aemuEngineAdapter.importImage(
+                        uri = uri,
+                        displayName = name,
+                        onProgress = { stage, progress ->
+                            _state.update {
+                                it.copy(
+                                    aemuImportProgress = progress.coerceIn(0f, 1f),
+                                    aemuImportStage = stage
+                                )
+                            }
+                        }
+                    )
+                }
+                val images = onDisk { app.aemuEngineAdapter.listImages() }
+                _state.update {
+                    it.copy(
+                        aemuImages = images,
+                        aemuImportProgress = null,
+                        aemuImportStage = ""
+                    )
+                }
+                toast("Imported AEMU image: ${imported.name} (API ${imported.api})")
+            } catch (t: Throwable) {
+                _state.update { it.copy(aemuImportProgress = null, aemuImportStage = "") }
+                toast("AEMU import failed: ${t.message ?: t.javaClass.simpleName}", isError = true)
+            }
+        }
+    }
+
+    fun deleteAemuImage(imageId: String) {
+        io {
+            val ok = onDisk { app.aemuEngineAdapter.deleteImage(imageId) }
+            val images = onDisk { app.aemuEngineAdapter.listImages() }
+            _state.update { it.copy(aemuImages = images) }
+            if (ok) toast("Deleted AEMU image") else toast("Failed to delete image", isError = true)
+        }
+    }
+
+    fun createVmFromAemuImage(image: AemuImageSummary, onCreated: (String) -> Unit = {}) {
+        val arch = if (image.abi.contains("x86", ignoreCase = true)) {
+            VmArchitecture.X86_64
+        } else {
+            VmArchitecture.ARM64
+        }
+        createVm(
+            draft = VmDraft(
+                name = image.name.ifBlank { "Android ${image.release}" },
+                architecture = arch,
+                backendType = VmBackendType.AEMU,
+                aemuImageId = image.id
+            ),
+            onCreated = onCreated
+        )
+    }
+
     // ------------------------------------------------------------- creation
 
     fun createVm(draft: VmDraft, onCreated: (String) -> Unit = {}) {
@@ -265,11 +357,14 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
                     hardware = draft.hardware,
                     deviceSpoof = draft.deviceSpoof,
                     rootXposed = draft.rootXposed,
-                    virtualLocation = draft.virtualLocation
+                    virtualLocation = draft.virtualLocation,
+                    aemuImageId = draft.aemuImageId
                 )
-                ensureDisk(created)
+                if (draft.backendType != VmBackendType.AEMU) {
+                    ensureDisk(created)
+                }
                 val romPath = draft.romPath
-                app.vmRepository.update(created.copy(romPath = romPath))
+                app.vmRepository.update(created.copy(romPath = romPath, aemuImageId = draft.aemuImageId))
                 app.rootXposedConfiguratorFor(created.id).writeAll(
                     draft.rootXposed,
                     draft.deviceSpoof,
