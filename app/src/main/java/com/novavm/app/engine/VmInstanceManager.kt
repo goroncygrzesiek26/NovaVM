@@ -121,8 +121,14 @@ class VmInstanceManager(
             val profiles = repository.loadAll()
             val known = profiles.map { profile ->
                 val previous = runtime[profile.id]
-                (previous ?: VmRuntimeState(vmId = profile.id, name = profile.name)).copy(
+                val initialBackend = if (profile.backendType == VmBackendType.AEMU || profile.aemuImageId.isNotBlank()) {
+                    "AEMU"
+                } else {
+                    profile.backendType.name
+                }
+                (previous ?: VmRuntimeState(vmId = profile.id, name = profile.name, backendName = initialBackend)).copy(
                     name = profile.name,
+                    backendName = previous?.backendName?.takeIf { previous.status != VmStatus.STOPPED } ?: initialBackend,
                     vncPort = profile.vncPort,
                     qmpPort = profile.qmpPort,
                     adbPort = profile.adbForwardPort,
@@ -213,9 +219,15 @@ class VmInstanceManager(
         return synchronized(lock) {
             val stored = repository.create(profile)
             repository.ensureVmDirectories(stored.id)
+            val initialBackend = if (stored.backendType == VmBackendType.AEMU || stored.aemuImageId.isNotBlank()) {
+                "AEMU"
+            } else {
+                stored.backendType.name
+            }
             runtime[stored.id] = VmRuntimeState(
                 vmId = stored.id,
                 name = stored.name,
+                backendName = initialBackend,
                 vncPort = stored.vncPort,
                 qmpPort = stored.qmpPort,
                 adbPort = stored.adbForwardPort
