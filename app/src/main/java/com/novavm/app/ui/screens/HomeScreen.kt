@@ -436,8 +436,8 @@ private fun CapabilityCard(state: NovaUiState, onRefresh: () -> Unit) {
                 )
                 CapabilityBadge(
                     label = "QEMU",
-                    value = if (caps.qemuBinaryPresent) "Ready" else "Not Installed",
-                    accent = if (caps.qemuBinaryPresent) NovaPalette.Emerald else NovaPalette.Amber,
+                    value = if (caps.qemuBinaryPresent || state.qemuRuntimeReady) "Ready" else "Not Installed",
+                    accent = if (caps.qemuBinaryPresent || state.qemuRuntimeReady) NovaPalette.Emerald else NovaPalette.Amber,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -557,7 +557,16 @@ private fun VmInstanceCard(
             }
 
             val isAemu = profile.backendType == VmBackendType.AEMU || profile.aemuImageId.isNotBlank()
-            val aemu = if (isAemu) state.aemuSettings[profile.aemuImageId] else null
+            val aemu = if (isAemu) {
+                state.aemuSettings[profile.aemuImageId] ?: com.novavm.app.engine.AemuVmSettings(
+                    width = hardware.width,
+                    height = hardware.height,
+                    density = hardware.dpi,
+                    fbHz = hardware.targetFps
+                )
+            } else {
+                null
+            }
 
             Spacer(Modifier.height(12.dp))
             Row(

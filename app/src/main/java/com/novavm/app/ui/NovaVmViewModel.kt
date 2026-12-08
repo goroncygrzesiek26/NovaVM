@@ -93,6 +93,7 @@ data class NovaUiState(
     val importedRoms: List<ImportedRom> = emptyList(),
     val aemuImages: List<AemuImageSummary> = emptyList(),
     val aemuSettings: Map<String, AemuVmSettings> = emptyMap(),
+    val qemuRuntimeReady: Boolean = false,
     val aemuImportProgress: Float? = null,
     val aemuImportStage: String = "",
     val romCatalog: List<RomCatalogItem> = emptyList(),
@@ -248,7 +249,10 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
                 runCatching { app.aemuEngineAdapter.listImages() }.getOrDefault(emptyList())
             }
             val aemuSettings = onDisk {
-                runCatching { app.aemuEngineAdapter.listAllSettings() }.getOrDefault(emptyMap())
+                runCatching { app.aemuEngineAdapter.listAllSettings() }.getOrNull()
+            }
+            val qemuReady = onDisk {
+                runCatching { app.runtimeSetupManager.inspect().hasAnyQemu }.getOrDefault(false)
             }
             val probes = onDisk {
                 roms.associate { rom -> rom.id to NativeEngine.probeDiskImage(rom.absolutePath) }
@@ -258,7 +262,12 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
                     vms = profiles,
                     importedRoms = roms,
                     aemuImages = aemuImages,
-                    aemuSettings = aemuSettings,
+                    aemuSettings = if (aemuSettings != null && aemuSettings.isNotEmpty()) {
+                        it.aemuSettings + aemuSettings
+                    } else {
+                        it.aemuSettings
+                    },
+                    qemuRuntimeReady = qemuReady,
                     romProbes = probes,
                     romCatalog = app.romRepository.catalog,
                     capabilities = app.hostCapabilities,
