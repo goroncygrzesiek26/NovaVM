@@ -16,3 +16,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "NovaVM"
 include ':app'
+// AEmulator Plus engine, pinned by the root .gitmodules file.
+include ':aemu:app'
