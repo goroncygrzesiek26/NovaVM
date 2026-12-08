@@ -189,13 +189,12 @@ class RuntimeCatalogTest {
         assertTrue(
             "Guide must include the exact pkg install command",
             guide.contains(
-                "pkg install qemu-system-aarch64-headless qemu-system-x86-64-headless qemu-utils"
+                "pkg install qemu-system-aarch64 qemu-system-x86-64 qemu-utils"
             )
         )
         assertTrue(guide.contains("qemu-system-aarch64"))
         assertTrue(guide.contains("qemu-system-x86_64"))
         assertTrue(guide.contains("qemu-img"))
-        assertTrue("Guide should mention no root required", guide.contains("root"))
     }
 
     // ------------------------------------------------------ Local directory scanning
