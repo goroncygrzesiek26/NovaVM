@@ -205,7 +205,7 @@ class HostSystemCloner(private val ctx: Context) {
                       case "${'$'}base" in
                         firmware_mnt|dsp|bt_firmware|radio|modem|rfs) continue ;;
                       esac
-                      cp -a -x "${'$'}entry" "${'$'}DST/" 2>/dev/null || true
+                      cp -a "${'$'}entry" "${'$'}DST/" 2>/dev/null || true
                     done
                     ${if (!importVendorServices) """rm -f "${'$'}DST"/etc/init/*.rc 2>/dev/null || true""" else ""}
                     """.trimIndent()
@@ -214,7 +214,7 @@ class HostSystemCloner(private val ctx: Context) {
                     SRC="${part.mountPath}"
                     DST="${root.absolutePath}/${part.name}"
                     mkdir -p "${'$'}DST"
-                    cp -a -x "${'$'}SRC"/. "${'$'}DST/" 2>/dev/null || true
+                    cp -a "${'$'}SRC"/. "${'$'}DST/" 2>/dev/null || true
                     """.trimIndent()
                 }
                 runSuChecked(copyScript, "clone /${part.name}")
@@ -228,6 +228,12 @@ class HostSystemCloner(private val ctx: Context) {
                 chmod -R u+rwX "${'$'}DIR" 2>/dev/null || true
             """.trimIndent()
             runSuChecked(chownScript, "fix ownership")
+
+            val sysFramework = File(root, "system/framework")
+            val sysBuildProp = File(root, "system/build.prop")
+            if (!sysFramework.isDirectory && !sysBuildProp.isFile) {
+                throw IOException("Cloned /system is empty (missing system/framework and system/build.prop)")
+            }
 
             if (cancelled) throw IOException("Clone cancelled")
             onProgress("Analyzing cloned Android firmware…", 0.94f)
