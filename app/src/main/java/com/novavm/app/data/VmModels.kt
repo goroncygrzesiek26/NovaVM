@@ -33,6 +33,7 @@ enum class VmArchitecture {
 @Serializable
 enum class VmBackendType {
     AUTO,
+    AEMU,
     QEMU,
     AVF
 }
@@ -401,6 +402,8 @@ data class VmProfile(
     val backendType: VmBackendType,
     val romPath: String,
     val diskImagePath: String,
+    /** Bound AEmulator imported image id (`ImageStore` / `VmPaths`), when using [VmBackendType.AEMU]. */
+    val aemuImageId: String = "",
     val hardware: VmHardwareConfig = VmHardwareConfig(),
     val deviceSpoof: DeviceSpoofConfig = DevicePresets.pixel8Pro,
     val rootXposed: RootXposedConfig = RootXposedConfig(),
@@ -461,6 +464,7 @@ data class VmProfile(
             backendType: VmBackendType = VmBackendType.AUTO,
             romPath: String = "",
             diskImagePath: String = "",
+            aemuImageId: String = "",
             hardware: VmHardwareConfig = VmHardwareConfig(),
             deviceSpoof: DeviceSpoofConfig = DevicePresets.pixel8Pro,
             rootXposed: RootXposedConfig = RootXposedConfig(),
@@ -483,6 +487,7 @@ data class VmProfile(
             backendType = backendType,
             romPath = romPath,
             diskImagePath = diskImagePath,
+            aemuImageId = aemuImageId,
             hardware = hardware,
             deviceSpoof = deviceSpoof,
             rootXposed = rootXposed,

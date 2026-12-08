@@ -134,7 +134,7 @@ class FloatingVmService : Service() {
             showWindow(loaded)
             notifyStatus(loaded)
         }
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     override fun onBind(intent: Intent?): IBinder? = null

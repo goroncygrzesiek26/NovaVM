@@ -33,8 +33,14 @@ import com.novavm.app.data.VmHardwareConfig
 import com.novavm.app.data.VmPrivacyLockConfig
 import com.novavm.app.data.VmProfile
 import com.novavm.app.data.VmRepository
+import com.novavm.app.engine.AemuImageSummary
+import com.novavm.app.engine.AemuVmSettings
 import com.novavm.app.engine.DiskImageInfo
 import com.novavm.app.engine.HostCapabilities
+import com.novavm.app.engine.HostPartitionItem
+import com.novavm.app.engine.HostSystemCloner
+import com.novavm.app.engine.HostSystemInfo
+import com.novavm.app.engine.LocalFirmwareCandidate
 import com.novavm.app.engine.NativeEngine
 import com.novavm.app.engine.QmpConsoleEntry
 import com.novavm.app.engine.QmpTerminalController
@@ -64,6 +70,22 @@ import java.io.File
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 
+/** UI state for the 3-step Clone Host System (Experimental) wizard. */
+data class HostCloneUiState(
+    val hostInfo: HostSystemInfo = HostSystemInfo.collect(),
+    val checkingRoot: Boolean = false,
+    val rootChecked: Boolean = false,
+    val rootGranted: Boolean = false,
+    val scanningPartitions: Boolean = false,
+    val partitions: List<HostPartitionItem> = emptyList(),
+    val cloning: Boolean = false,
+    val progress: Float = 0f,
+    val stage: String = "",
+    val startedAtMs: Long? = null,
+    val error: String? = null,
+    val clonedImage: AemuImageSummary? = null
+)
+
 /** Transient user-facing message rendered as a snackbar. */
 data class UiMessage(
     val id: Long,
@@ -75,8 +97,9 @@ data class UiMessage(
 data class VmDraft(
     val name: String = "NovaVM VM",
     val architecture: VmArchitecture = VmArchitecture.ARM64,
-    val backendType: VmBackendType = VmBackendType.AUTO,
+    val backendType: VmBackendType = VmBackendType.AEMU,
     val romPath: String = "",
+    val aemuImageId: String = "",
     val hardware: VmHardwareConfig = VmHardwareConfig(),
     val deviceSpoof: DeviceSpoofConfig = DeviceSpoofConfig(),
     val rootXposed: RootXposedConfig = RootXposedConfig(rootEnabled = true),
@@ -88,6 +111,13 @@ data class NovaUiState(
     val runtimes: Map<String, VmRuntimeState> = emptyMap(),
     val capabilities: HostCapabilities = HostCapabilities.conservative(),
     val importedRoms: List<ImportedRom> = emptyList(),
+    val aemuImages: List<AemuImageSummary> = emptyList(),
+    val aemuSettings: Map<String, AemuVmSettings> = emptyMap(),
+    val localFirmwareFiles: List<LocalFirmwareCandidate> = emptyList(),
+    val qemuRuntimeReady: Boolean = false,
+    val aemuImportProgress: Float? = null,
+    val aemuImportStage: String = "",
+    val aemuImportStartedAtMs: Long? = null,
     val romCatalog: List<RomCatalogItem> = emptyList(),
     val romProbes: Map<String, DiskImageInfo> = emptyMap(),
     val messages: List<UiMessage> = emptyList(),
@@ -96,6 +126,8 @@ data class NovaUiState(
     val apkFiles: List<SharedFileInfo> = emptyList(),
     val adbInstallCommands: List<String> = emptyList(),
     val consoleLog: List<String> = emptyList(),
+    val guestLogcat: List<String> = emptyList(),
+    val guestLogcatBuffer: String = "main",
     val bootScriptPreview: String = "",
     val modules: List<String> = emptyList(),
     val gpsNmeaLines: List<String> = emptyList(),
@@ -168,6 +200,12 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
     private val _storageStats = MutableStateFlow<Map<String, VmStorageStats>>(emptyMap())
     val storageStats: StateFlow<Map<String, VmStorageStats>> = _storageStats.asStateFlow()
 
+    /** State for the 3-step Clone Host System (Experimental) wizard. */
+    private val _hostClone = MutableStateFlow(HostCloneUiState())
+    val hostClone: StateFlow<HostCloneUiState> = _hostClone.asStateFlow()
+    @Volatile
+    private var activeHostCloner: HostSystemCloner? = null
+
     init {
         refresh()
         viewModelScope.launch { trackRomDownloads() }
@@ -181,7 +219,14 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
                 val vmId = _state.value.selectedVmId
                 if (vmId != null) {
                     val logs = runCatching { app.vmInstanceManager.consoleLog(vmId) }.getOrDefault(emptyList())
-                    _state.update { it.copy(consoleLog = logs) }
+                    val selected = _state.value.selectedVm
+                    val buffer = _state.value.guestLogcatBuffer
+                    val logcat = if (selected != null && selected.aemuImageId.isNotBlank()) {
+                        onDisk { app.aemuEngineAdapter.tailGuestLog(selected.aemuImageId, buffer) }
+                    } else {
+                        emptyList()
+                    }
+                    _state.update { it.copy(consoleLog = logs, guestLogcat = logcat) }
                 }
                 delay(1_400L)
             }
@@ -228,6 +273,15 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
             val profiles = onDisk { app.vmRepository.loadAll() }
             app.vmInstanceManager.refresh()
             val roms = onDisk { app.romRepository.imported() }
+            val aemuImages = onDisk {
+                runCatching { app.aemuEngineAdapter.listImages() }.getOrDefault(emptyList())
+            }
+            val aemuSettings = onDisk {
+                runCatching { app.aemuEngineAdapter.listAllSettings() }.getOrNull()
+            }
+            val qemuReady = onDisk {
+                runCatching { app.runtimeSetupManager.inspect().hasAnyQemu }.getOrDefault(false)
+            }
             val probes = onDisk {
                 roms.associate { rom -> rom.id to NativeEngine.probeDiskImage(rom.absolutePath) }
             }
@@ -235,6 +289,13 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
                 it.copy(
                     vms = profiles,
                     importedRoms = roms,
+                    aemuImages = aemuImages,
+                    aemuSettings = if (aemuSettings != null && aemuSettings.isNotEmpty()) {
+                        it.aemuSettings + aemuSettings
+                    } else {
+                        it.aemuSettings
+                    },
+                    qemuRuntimeReady = qemuReady,
                     romProbes = probes,
                     romCatalog = app.romRepository.catalog,
                     capabilities = app.hostCapabilities,
@@ -252,6 +313,339 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
     fun selectedProfile(vmId: String): VmProfile? =
         _state.value.vms.firstOrNull { it.id == vmId }
 
+    // ------------------------------------------------------------- AEMU images
+
+    fun setGuestLogcatBuffer(buffer: String) {
+        _state.update { it.copy(guestLogcatBuffer = buffer) }
+        val selected = _state.value.selectedVm ?: return
+        if (selected.aemuImageId.isNotBlank()) {
+            io {
+                val lines = onDisk { app.aemuEngineAdapter.tailGuestLog(selected.aemuImageId, buffer) }
+                _state.update { it.copy(guestLogcat = lines) }
+            }
+        }
+    }
+
+    fun scanLocalFirmwareFiles() {
+        io {
+            val found = onDisk {
+                runCatching { app.aemuEngineAdapter.scanLocalFirmwareFiles() }.getOrDefault(emptyList())
+            }
+            _state.update { it.copy(localFirmwareFiles = found) }
+        }
+    }
+
+    fun importAemuImage(uri: Uri) = importAemuImages(listOf(uri))
+
+    fun importAemuImages(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        val sources = uris.map { it to displayName(it) }
+        runAemuImport(sources)
+    }
+
+    fun importAemuLocalFiles(files: List<LocalFirmwareCandidate>) {
+        if (files.isEmpty()) return
+        val sources = files.map { Uri.fromFile(File(it.path)) to it.name }
+        runAemuImport(sources)
+    }
+
+    private fun runAemuImport(sources: List<Pair<Uri, String>>) {
+        val label = if (sources.size == 1) sources.first().second else "${sources.size} files"
+        val startMs = System.currentTimeMillis()
+        _state.update {
+            it.copy(
+                aemuImportProgress = 0f,
+                aemuImportStage = "Preparing $label…",
+                aemuImportStartedAtMs = startMs
+            )
+        }
+        io {
+            try {
+                val imported = onDisk {
+                    app.aemuEngineAdapter.importImages(
+                        sources = sources,
+                        onProgress = { stage, progress ->
+                            _state.update {
+                                it.copy(
+                                    aemuImportProgress = if (progress < 0f) -1f else progress.coerceIn(0f, 1f),
+                                    aemuImportStage = stage
+                                )
+                            }
+                        }
+                    )
+                }
+                val images = onDisk { app.aemuEngineAdapter.listImages() }
+                val settings = onDisk {
+                    runCatching { app.aemuEngineAdapter.listAllSettings() }.getOrDefault(emptyMap())
+                }
+                _state.update {
+                    it.copy(
+                        aemuImages = images,
+                        aemuSettings = it.aemuSettings + settings,
+                        aemuImportProgress = null,
+                        aemuImportStage = "",
+                        aemuImportStartedAtMs = null
+                    )
+                }
+                val elapsedSec = ((System.currentTimeMillis() - startMs) / 1000L).coerceAtLeast(1L)
+                toast("Imported ${imported.name} (API ${imported.api}) in ${elapsedSec}s")
+            } catch (t: Throwable) {
+                _state.update {
+                    it.copy(
+                        aemuImportProgress = null,
+                        aemuImportStage = "",
+                        aemuImportStartedAtMs = null
+                    )
+                }
+                val msg = t.message ?: t.javaClass.simpleName
+                val cancelled = msg.contains("cancel", ignoreCase = true)
+                toast(if (cancelled) "Import cancelled" else "AEMU import failed: $msg", isError = !cancelled)
+            }
+        }
+    }
+
+    fun cancelAemuImport() {
+        app.aemuEngineAdapter.cancelImport()
+        _state.update { it.copy(aemuImportStage = "Cancelling import…") }
+    }
+
+    // ------------------------------------------------------------- Clone Host System
+
+    fun resetHostCloneState() {
+        if (!_hostClone.value.cloning) {
+            _hostClone.value = HostCloneUiState(hostInfo = HostSystemInfo.collect())
+        }
+    }
+
+    fun verifyHostRoot() {
+        _hostClone.update { it.copy(checkingRoot = true, error = null) }
+        io {
+            val granted = onDisk { HostSystemCloner(app).checkRootAccess() }
+            _hostClone.update {
+                it.copy(
+                    checkingRoot = false,
+                    rootChecked = true,
+                    rootGranted = granted,
+                    error = if (granted) null else "Root (su) access denied or not available on this device"
+                )
+            }
+            if (granted) {
+                scanHostPartitions()
+            }
+        }
+    }
+
+    fun scanHostPartitions() {
+        _hostClone.update { it.copy(scanningPartitions = true, error = null) }
+        io {
+            val found = onDisk { HostSystemCloner(app).scanPartitions() }
+            _hostClone.update {
+                it.copy(
+                    scanningPartitions = false,
+                    partitions = found,
+                    error = if (found.isEmpty()) "No readable host system partitions found via su" else null
+                )
+            }
+        }
+    }
+
+    fun startHostClone(
+        imageName: String,
+        selectedPartitions: List<HostPartitionItem>,
+        importVendorServices: Boolean
+    ) {
+        if (_hostClone.value.cloning) return
+        val startMs = System.currentTimeMillis()
+        _hostClone.update {
+            it.copy(
+                cloning = true,
+                progress = 0.01f,
+                stage = "Starting host system clone…",
+                startedAtMs = startMs,
+                error = null,
+                clonedImage = null
+            )
+        }
+        io {
+            val cloner = HostSystemCloner(app)
+            activeHostCloner = cloner
+            try {
+                val created = onDisk {
+                    cloner.cloneHostSystem(
+                        imageName = imageName,
+                        selectedPartitions = selectedPartitions,
+                        importVendorServices = importVendorServices,
+                        onProgress = { stage, prog ->
+                            _hostClone.update { it.copy(stage = stage, progress = prog.coerceIn(0f, 1f)) }
+                        }
+                    )
+                }
+                val images = onDisk { app.aemuEngineAdapter.listImages() }
+                val settings = onDisk {
+                    runCatching { app.aemuEngineAdapter.listAllSettings() }.getOrDefault(emptyMap())
+                }
+                _state.update {
+                    it.copy(
+                        aemuImages = images,
+                        aemuSettings = it.aemuSettings + settings
+                    )
+                }
+                val elapsed = ((System.currentTimeMillis() - startMs) / 1000L).coerceAtLeast(1L)
+                _hostClone.update {
+                    it.copy(
+                        cloning = false,
+                        progress = 1f,
+                        stage = "Cloned ${created.name} in ${elapsed}s",
+                        startedAtMs = null,
+                        clonedImage = created
+                    )
+                }
+                toast("Host system cloned: ${created.name} (${elapsed}s)")
+            } catch (t: Throwable) {
+                val msg = t.message ?: t.javaClass.simpleName
+                val wasCancelled = msg.contains("cancel", ignoreCase = true)
+                _hostClone.update {
+                    it.copy(
+                        cloning = false,
+                        startedAtMs = null,
+                        stage = if (wasCancelled) "Cancelled" else "Clone failed",
+                        error = if (wasCancelled) null else msg
+                    )
+                }
+                toast(if (wasCancelled) "Host clone cancelled" else "Host clone failed: $msg", isError = !wasCancelled)
+            } finally {
+                if (activeHostCloner === cloner) activeHostCloner = null
+            }
+        }
+    }
+
+    fun cancelHostClone() {
+        activeHostCloner?.cancel()
+        _hostClone.update { it.copy(stage = "Cancelling clone…") }
+    }
+
+    fun factoryResetAemuImage(imageId: String) {
+        toast("Wiping /data…")
+        io {
+            val ok = onDisk { app.aemuEngineAdapter.factoryResetImage(imageId) }
+            if (ok) toast("Factory reset complete (/data wiped)") else toast("Factory reset failed", isError = true)
+        }
+    }
+
+    fun cloneAemuImage(imageId: String) {
+        val startMs = System.currentTimeMillis()
+        _state.update {
+            it.copy(
+                aemuImportProgress = -1f,
+                aemuImportStage = "Cloning image (clean /data)…",
+                aemuImportStartedAtMs = startMs
+            )
+        }
+        io {
+            try {
+                val cloned = onDisk {
+                    app.aemuEngineAdapter.cloneImage(imageId) { stage ->
+                        _state.update { it.copy(aemuImportStage = "Cloning: $stage") }
+                    }
+                }
+                val images = onDisk { app.aemuEngineAdapter.listImages() }
+                val settings = onDisk {
+                    runCatching { app.aemuEngineAdapter.listAllSettings() }.getOrDefault(emptyMap())
+                }
+                _state.update {
+                    it.copy(
+                        aemuImages = images,
+                        aemuSettings = it.aemuSettings + settings,
+                        aemuImportProgress = null,
+                        aemuImportStage = "",
+                        aemuImportStartedAtMs = null
+                    )
+                }
+                if (cloned != null) {
+                    toast("Cloned image: ${cloned.name}")
+                } else {
+                    toast("Clone failed: image not found", isError = true)
+                }
+            } catch (t: Throwable) {
+                _state.update {
+                    it.copy(
+                        aemuImportProgress = null,
+                        aemuImportStage = "",
+                        aemuImportStartedAtMs = null
+                    )
+                }
+                toast("Clone failed: ${t.message ?: t.javaClass.simpleName}", isError = true)
+            }
+        }
+    }
+
+    fun hostDisplayMetrics(): Triple<Int, Int, Int> =
+        app.aemuEngineAdapter.hostDisplayMetrics()
+
+    fun loadAemuSettings(imageId: String): AemuVmSettings =
+        _state.value.aemuSettings[imageId]
+            ?: runCatching { app.aemuEngineAdapter.loadSettings(imageId) }.getOrNull()
+            ?: AemuVmSettings()
+
+    fun saveAemuSettings(vmId: String, imageId: String, settings: AemuVmSettings) {
+        io {
+            val saved = onDisk { app.aemuEngineAdapter.saveSettings(imageId, settings) }
+            if (saved != null) {
+                _state.update { it.copy(aemuSettings = it.aemuSettings + (imageId to saved)) }
+                onDisk {
+                    val profile = app.vmRepository.get(vmId)
+                    if (profile != null) {
+                        val hw = profile.hardware.copy(
+                            width = saved.width.coerceIn(320, 4096),
+                            height = saved.height.coerceIn(320, 4096),
+                            dpi = saved.density.coerceIn(120, 640),
+                            targetFps = saved.fbHz.coerceIn(15, 240),
+                            ramMb = if (saved.ramMb >= 256) saved.ramMb.coerceIn(256, 32768) else profile.hardware.ramMb
+                        )
+                        app.vmRepository.update(profile.copy(hardware = hw))
+                    }
+                }
+                refresh()
+                toast("Saved AEMU settings (${saved.width}x${saved.height} @ ${saved.density} DPI — applies on next boot)")
+            } else {
+                toast("Failed to save AEMU settings", isError = true)
+            }
+        }
+    }
+
+    fun deleteAemuImage(imageId: String) {
+        _state.update {
+            it.copy(
+                aemuImages = it.aemuImages.filterNot { img -> img.id == imageId },
+                aemuSettings = it.aemuSettings - imageId
+            )
+        }
+        toast("Deleting AEMU image…")
+        io {
+            val ok = onDisk { app.aemuEngineAdapter.deleteImage(imageId) }
+            val images = onDisk { app.aemuEngineAdapter.listImages() }
+            _state.update { it.copy(aemuImages = images) }
+            if (ok) toast("Deleted AEMU image") else toast("Failed to delete image", isError = true)
+        }
+    }
+
+    fun createVmFromAemuImage(image: AemuImageSummary, onCreated: (String) -> Unit = {}) {
+        val arch = if (image.abi.contains("x86", ignoreCase = true)) {
+            VmArchitecture.X86_64
+        } else {
+            VmArchitecture.ARM64
+        }
+        createVm(
+            draft = VmDraft(
+                name = image.name.ifBlank { "Android ${image.release}" },
+                architecture = arch,
+                backendType = VmBackendType.AEMU,
+                aemuImageId = image.id
+            ),
+            onCreated = onCreated
+        )
+    }
+
     // ------------------------------------------------------------- creation
 
     fun createVm(draft: VmDraft, onCreated: (String) -> Unit = {}) {
@@ -265,11 +659,14 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
                     hardware = draft.hardware,
                     deviceSpoof = draft.deviceSpoof,
                     rootXposed = draft.rootXposed,
-                    virtualLocation = draft.virtualLocation
+                    virtualLocation = draft.virtualLocation,
+                    aemuImageId = draft.aemuImageId
                 )
-                ensureDisk(created)
+                if (draft.backendType != VmBackendType.AEMU) {
+                    ensureDisk(created)
+                }
                 val romPath = draft.romPath
-                app.vmRepository.update(created.copy(romPath = romPath))
+                app.vmRepository.update(created.copy(romPath = romPath, aemuImageId = draft.aemuImageId))
                 app.rootXposedConfiguratorFor(created.id).writeAll(
                     draft.rootXposed,
                     draft.deviceSpoof,

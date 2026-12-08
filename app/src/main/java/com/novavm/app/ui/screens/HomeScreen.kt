@@ -62,6 +62,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.novavm.app.data.VmBackendType
 import com.novavm.app.data.VmProfile
 import com.novavm.app.data.VmStatus
 import com.novavm.app.ui.NovaUiState
@@ -167,8 +168,14 @@ fun HomeScreen(
             if (state.vms.isEmpty()) {
                 item {
                     EmptyStateCard(
+                        hasAemuImages = state.aemuImages.isNotEmpty(),
                         onQuickCreate = {
-                            vm.quickCreateDefaultVm { id -> onOpenDisplay(id) }
+                            val firstAemu = state.aemuImages.firstOrNull()
+                            if (firstAemu != null) {
+                                vm.createVmFromAemuImage(firstAemu) { id -> onOpenDisplay(id) }
+                            } else {
+                                onOpenCreate()
+                            }
                         },
                         onOpenCreate = onOpenCreate
                     )
@@ -184,7 +191,16 @@ fun HomeScreen(
                     VmInstanceCard(
                         profile = profile,
                         state = state,
-                        onToggleRun = { gated(profile) { vm.toggleRunning(profile.id) } },
+                        onToggleRun = {
+                            gated(profile) {
+                                val wasRunning = state.runtimeOf(profile.id)?.isRunning == true
+                                vm.toggleRunning(profile.id)
+                                val isAemu = profile.backendType == VmBackendType.AEMU || profile.aemuImageId.isNotBlank()
+                                if (!wasRunning && isAemu) {
+                                    onOpenDisplay(profile.id)
+                                }
+                            }
+                        },
                         onOpenDisplay = { gated(profile) { onOpenDisplay(profile.id) } },
                         onFloating = { gated(profile) { onOpenFloating(profile.id) } },
                         onSettings = { gated(profile) { onOpenSettings(profile.id) } },
@@ -407,25 +423,21 @@ private fun CapabilityCard(state: NovaUiState, onRefresh: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CapabilityBadge(
+                    label = "AEMU",
+                    value = "Embedded · ${state.aemuImages.size} img",
+                    accent = if (state.aemuImages.isNotEmpty()) NovaPalette.Emerald else NovaPalette.Cyan,
+                    modifier = Modifier.weight(1f)
+                )
+                CapabilityBadge(
                     label = "KVM",
                     value = if (caps.kvmAvailable) "Available" else "TCG Software",
                     accent = if (caps.kvmAvailable) NovaPalette.Emerald else NovaPalette.Amber,
                     modifier = Modifier.weight(1f)
                 )
                 CapabilityBadge(
-                    label = "AVF",
-                    value = when {
-                        caps.avfUsable -> "Available"
-                        caps.sdkInt >= 33 -> "Detected / Disabled"
-                        else -> "Android 13+ Required"
-                    },
-                    accent = if (caps.avfUsable) NovaPalette.Emerald else NovaPalette.TextSecondary,
-                    modifier = Modifier.weight(1f)
-                )
-                CapabilityBadge(
                     label = "QEMU",
-                    value = if (caps.qemuBinaryPresent) "Ready" else "Console Mode",
-                    accent = if (caps.qemuBinaryPresent) NovaPalette.Emerald else NovaPalette.Amber,
+                    value = if (caps.qemuBinaryPresent || state.qemuRuntimeReady) "Ready" else "Not Installed",
+                    accent = if (caps.qemuBinaryPresent || state.qemuRuntimeReady) NovaPalette.Emerald else NovaPalette.Amber,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -434,7 +446,11 @@ private fun CapabilityCard(state: NovaUiState, onRefresh: () -> Unit) {
 }
 
 @Composable
-private fun EmptyStateCard(onQuickCreate: () -> Unit, onOpenCreate: () -> Unit) {
+private fun EmptyStateCard(
+    hasAemuImages: Boolean,
+    onQuickCreate: () -> Unit,
+    onOpenCreate: () -> Unit
+) {
     Card(
         colors = CardDefaults.cardColors(containerColor = NovaPalette.Surface),
         shape = RoundedCornerShape(16.dp),
@@ -468,18 +484,24 @@ private fun EmptyStateCard(onQuickCreate: () -> Unit, onOpenCreate: () -> Unit) 
                 fontWeight = FontWeight.SemiBold
             )
             Text(
-                text = "Create a default Pixel 8 Pro VM in one tap, or customize hardware specs",
+                text = if (hasAemuImages) {
+                    "Launch a VM from your imported Android rootfs, or customize specs"
+                } else {
+                    "Import an Android 12 rootfs in the ROMs tab, then create your first AEMU VM"
+                },
                 color = NovaPalette.TextMuted,
                 fontSize = 12.sp,
                 modifier = Modifier.padding(top = 4.dp)
             )
             Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TextButton(onClick = onQuickCreate) {
-                    Text("Quick Create Default", color = NovaPalette.Cyan)
+                if (hasAemuImages) {
+                    TextButton(onClick = onQuickCreate) {
+                        Text("Quick Create AEMU VM", color = NovaPalette.Cyan)
+                    }
                 }
                 TextButton(onClick = onOpenCreate) {
-                    Text("Custom Create", color = NovaPalette.TextSecondary)
+                    Text("Create VM", color = if (hasAemuImages) NovaPalette.TextSecondary else NovaPalette.Cyan)
                 }
             }
         }
@@ -534,17 +556,42 @@ private fun VmInstanceCard(
                 StatusPill(status)
             }
 
+            val isAemu = profile.backendType == VmBackendType.AEMU || profile.aemuImageId.isNotBlank()
+            val aemu = if (isAemu) {
+                state.aemuSettings[profile.aemuImageId] ?: com.novavm.app.engine.AemuVmSettings(
+                    width = hardware.width,
+                    height = hardware.height,
+                    density = hardware.dpi,
+                    fbHz = hardware.targetFps
+                )
+            } else {
+                null
+            }
+
             Spacer(Modifier.height(12.dp))
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                MetricChip("CPU", "${hardware.cpuCores} vCPU")
-                MetricChip("RAM", "${hardware.ramMb} MB")
-                MetricChip("Resolution", "${hardware.width}x${hardware.height}")
-                MetricChip("DPI", hardware.dpi.toString())
-                MetricChip("FPS", hardware.targetFps.toString())
-                MetricChip("GPU", hardware.gpuMode.name)
+                if (isAemu && aemu != null) {
+                    val resLabel = if (aemu.hostResolution) {
+                        "${aemu.width}x${aemu.height} (Host)"
+                    } else {
+                        "${aemu.width}x${aemu.height}"
+                    }
+                    MetricChip("Resolution", resLabel)
+                    MetricChip("DPI", aemu.density.toString())
+                    MetricChip("Refresh", "${aemu.fbHz}Hz")
+                    MetricChip("RAM", if (aemu.ramMb > 0) "${aemu.ramMb} MB" else "Auto")
+                    MetricChip("GPU", if (aemu.gpu) "HW GLES" else "Software")
+                } else {
+                    MetricChip("CPU", "${hardware.cpuCores} vCPU")
+                    MetricChip("RAM", "${hardware.ramMb} MB")
+                    MetricChip("Resolution", "${hardware.width}x${hardware.height}")
+                    MetricChip("DPI", hardware.dpi.toString())
+                    MetricChip("FPS", hardware.targetFps.toString())
+                    MetricChip("GPU", hardware.gpuMode.name)
+                }
             }
 
             Spacer(Modifier.height(10.dp))
@@ -552,23 +599,60 @@ private fun VmInstanceCard(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                NovaTag(
-                    text = if (profile.rootXposed.rootEnabled) "ROOT" else "No Root",
-                    color = if (profile.rootXposed.rootEnabled) NovaPalette.Emerald else NovaPalette.TextMuted
-                )
-                NovaTag(
-                    text = if (profile.rootXposed.xposedEnabled) "LSPOSED" else "Xposed Off",
-                    color = if (profile.rootXposed.xposedEnabled) NovaPalette.Cyan else NovaPalette.TextMuted
-                )
-                NovaTag(
-                    text = if (profile.deviceSpoof.enabled) profile.deviceSpoof.presetName else "Stock Fingerprint",
-                    color = NovaPalette.Amber
-                )
-                if (profile.virtualLocation.enabled) {
-                    NovaTag(text = "GPS", color = NovaPalette.Emerald)
-                }
-                if (profile.gms.enabled) {
-                    NovaTag(text = if (profile.gms.microGMode) "GMS · MicroG" else "GMS", NovaPalette.Cyan)
+                if (isAemu && aemu != null) {
+                    val rootLabel = when (aemu.rootMethod) {
+                        "magisk" -> "Magisk Root"
+                        "supersu" -> "SuperSU"
+                        "chainsdd" -> "Superuser"
+                        else -> "No Root"
+                    }
+                    NovaTag(
+                        text = rootLabel,
+                        color = if (aemu.isRootEnabled) NovaPalette.Emerald else NovaPalette.TextMuted
+                    )
+                    if (aemu.vulkan) {
+                        NovaTag(text = "Vulkan", color = NovaPalette.Violet)
+                    }
+                    if (aemu.wifi) {
+                        NovaTag(text = "Wi-Fi", color = NovaPalette.Cyan)
+                    }
+                    if (aemu.radio) {
+                        NovaTag(text = if (aemu.dualSim) "Dual SIM" else "RIL / Data", color = NovaPalette.Emerald)
+                    }
+                    if (aemu.gps) {
+                        NovaTag(text = "GPS", color = NovaPalette.Emerald)
+                    }
+                    if (aemu.nfc) {
+                        NovaTag(text = "NFC", color = NovaPalette.Cyan)
+                    }
+                    if (aemu.adbNet) {
+                        NovaTag(text = "ADB Net", color = NovaPalette.Violet)
+                    }
+                    if (aemu.disableGoogleApps) {
+                        NovaTag(text = "No GMS", color = NovaPalette.Amber)
+                    }
+                    if (aemu.folderShare || aemu.sdSource.isNotBlank()) {
+                        NovaTag(text = if (aemu.sdSource.isNotBlank()) "SD Card" else "Folder Share", color = NovaPalette.Cyan)
+                    }
+                } else {
+                    NovaTag(
+                        text = if (profile.rootXposed.rootEnabled) "ROOT" else "No Root",
+                        color = if (profile.rootXposed.rootEnabled) NovaPalette.Emerald else NovaPalette.TextMuted
+                    )
+                    NovaTag(
+                        text = if (profile.rootXposed.xposedEnabled) "LSPOSED" else "Xposed Off",
+                        color = if (profile.rootXposed.xposedEnabled) NovaPalette.Cyan else NovaPalette.TextMuted
+                    )
+                    NovaTag(
+                        text = if (profile.deviceSpoof.enabled) profile.deviceSpoof.presetName else "Stock Fingerprint",
+                        color = NovaPalette.Amber
+                    )
+                    if (profile.virtualLocation.enabled) {
+                        NovaTag(text = "GPS", color = NovaPalette.Emerald)
+                    }
+                    if (profile.gms.enabled) {
+                        NovaTag(text = if (profile.gms.microGMode) "GMS · MicroG" else "GMS", NovaPalette.Cyan)
+                    }
                 }
                 if (profile.privacyLock.enabled) {
                     NovaTag(text = "Locked", color = NovaPalette.Amber)

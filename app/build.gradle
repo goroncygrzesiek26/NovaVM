@@ -7,7 +7,9 @@ plugins {
 
 android {
     namespace 'com.novavm.app'
-    compileSdk 34
+    // Raised from 34: the embedded AEmulator module uses Compose 2025.x,
+    // whose AAR metadata requires compileSdk 35+.
+    compileSdk 36
     buildToolsVersion "35.0.0"
     ndkVersion "28.2.13676358"
 
@@ -63,11 +65,17 @@ android {
 
     packaging {
         jniLibs {
-            useLegacyPackaging false
+            // AEmulator engine executables are packaged as lib*.so and MUST be
+            // extracted to nativeLibraryDir on disk so they are executable.
+            useLegacyPackaging true
         }
         resources {
             excludes += ['META-INF/{AL2.0,LGPL2.1}', 'META-INF/DEPENDENCIES']
         }
+    }
+
+    androidResources {
+        noCompress += ['payload', 'tar', 'gz', 'so', 'img']
     }
 
     testOptions {
@@ -78,6 +86,10 @@ android {
 }
 
 dependencies {
+    // Full AEmulator Plus guest engine, exposed as a library by the
+    // novavm-library branch pinned in .gitmodules.
+    implementation project(':aemu:app')
+
     implementation 'androidx.core:core-ktx:1.13.1'
     implementation 'androidx.activity:activity-compose:1.9.2'
     implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.8.6'

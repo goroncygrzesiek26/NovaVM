@@ -2,6 +2,9 @@ package com.novavm.app.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -17,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,6 +28,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ContentCopy
@@ -45,6 +50,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -76,12 +82,15 @@ import com.novavm.app.data.RomCatalogItem
 import com.novavm.app.data.RomDownloadState
 import com.novavm.app.data.RomDownloader
 import com.novavm.app.data.VmArchitecture
+import com.novavm.app.engine.AemuImageSummary
 import com.novavm.app.engine.DiskImageInfo
+import com.novavm.app.engine.LocalFirmwareCandidate
 import com.novavm.app.engine.RuntimeCatalog
 import com.novavm.app.engine.RuntimePackageItem
 import com.novavm.app.engine.RuntimeSetupManager
 import com.novavm.app.engine.RuntimeStatus
 import com.novavm.app.engine.VmTelemetryMonitor
+import kotlinx.coroutines.delay
 import com.novavm.app.ui.NovaUiState
 import com.novavm.app.ui.NovaVmViewModel
 import com.novavm.app.ui.components.NovaTag
@@ -113,10 +122,14 @@ fun RomManagerScreen(
     var categoryFilter by remember { mutableStateOf(CATEGORY_FILTERS.first()) }
     var archFilter by remember { mutableStateOf(ARCHITECTURE_FILTERS.first()) }
     var showTermuxGuide by remember { mutableStateOf(false) }
+    var showFastLocalDialog by remember { mutableStateOf(false) }
+    var showCloneHostDialog by remember { mutableStateOf(false) }
+    var resetTarget by remember { mutableStateOf<AemuImageSummary?>(null) }
 
     val runtimeStatus by vm.runtimeStatus.collectAsState()
     val downloads by vm.romDownloads.collectAsState()
     val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
 
     LaunchedEffect(Unit) { vm.refreshRuntimeStatus() }
 
@@ -129,6 +142,12 @@ fun RomManagerScreen(
         val arch = pendingArch ?: VmArchitecture.ARM64
         pendingArch = null
         if (uri != null) vm.importRom(uri, arch)
+    }
+
+    val aemuPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (uris.isNotEmpty()) vm.importAemuImages(uris)
     }
 
     val runtimeZipPicker = rememberLauncherForActivityResult(
@@ -165,12 +184,35 @@ fun RomManagerScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "// .qcow2 / .img / .iso Local Images · QEMU Runtime · Open-Source ROM Catalog",
+                    text = "// Android Rootfs (AEMU) · .qcow2 / .img / .iso · QEMU Runtime & Catalog",
                     color = NovaPalette.TextMuted,
                     fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace
                 )
             }
+        }
+
+        item {
+            AemuRootfsSection(
+                images = state.aemuImages,
+                importProgress = state.aemuImportProgress,
+                importStage = state.aemuImportStage,
+                importStartedAtMs = state.aemuImportStartedAtMs,
+                onFastLocalClick = {
+                    vm.scanLocalFirmwareFiles()
+                    showFastLocalDialog = true
+                },
+                onImportClick = { aemuPicker.launch(arrayOf("*/*")) },
+                onCloneHostClick = {
+                    vm.resetHostCloneState()
+                    showCloneHostDialog = true
+                },
+                onCancelImport = { vm.cancelAemuImport() },
+                onCreateVm = { img -> vm.createVmFromAemuImage(img) },
+                onResetData = { img -> resetTarget = img },
+                onCloneImage = { img -> vm.cloneAemuImage(img.id) },
+                onDelete = { img -> vm.deleteAemuImage(img.id) }
+            )
         }
 
         // ------------------------------------------------ QEMU runtime & firmware
@@ -371,6 +413,67 @@ fun RomManagerScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showBinaryDialog = false }) { Text("Cancel") }
+            },
+            containerColor = NovaPalette.SurfaceElevated
+        )
+    }
+
+    if (showFastLocalDialog) {
+        val hasAllFiles = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Environment.isExternalStorageManager()
+        } else {
+            true
+        }
+        FastLocalFirmwareDialog(
+            files = state.localFirmwareFiles,
+            hasAllFilesAccess = hasAllFiles,
+            onGrantAllFilesAccess = {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    runCatching {
+                        val intent = Intent(
+                            Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                            Uri.parse("package:${context.packageName}")
+                        )
+                        context.startActivity(intent)
+                    }.onFailure {
+                        runCatching {
+                            context.startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                        }
+                    }
+                }
+            },
+            onRefresh = { vm.scanLocalFirmwareFiles() },
+            onImportSelected = { chosen ->
+                showFastLocalDialog = false
+                vm.importAemuLocalFiles(chosen)
+            },
+            onDismiss = { showFastLocalDialog = false }
+        )
+    }
+
+    if (showCloneHostDialog) {
+        CloneHostSystemDialog(
+            vm = vm,
+            onCreateVm = { img -> vm.createVmFromAemuImage(img) },
+            onDismiss = { showCloneHostDialog = false }
+        )
+    }
+
+    resetTarget?.let { img ->
+        AlertDialog(
+            onDismissRequest = { resetTarget = null },
+            title = { Text("Factory Reset ${img.name}?") },
+            text = {
+                Text("This wipes /data inside this image (apps, accounts, settings) while keeping /system and /vendor intact so you don't have to re-unpack the ROM archive.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    resetTarget = null
+                    vm.factoryResetAemuImage(img.id)
+                }) { Text("Reset /data", color = NovaPalette.Amber) }
+            },
+            dismissButton = {
+                TextButton(onClick = { resetTarget = null }) { Text("Cancel") }
             },
             containerColor = NovaPalette.SurfaceElevated
         )
@@ -1271,4 +1374,355 @@ private fun filterCatalog(
         }
         categoryOk && archOk && matchesQuery(item, query)
     }
+}
+
+
+@Composable
+private fun AemuRootfsSection(
+    images: List<AemuImageSummary>,
+    importProgress: Float?,
+    importStage: String,
+    importStartedAtMs: Long?,
+    onFastLocalClick: () -> Unit,
+    onImportClick: () -> Unit,
+    onCloneHostClick: () -> Unit,
+    onCancelImport: () -> Unit,
+    onCreateVm: (AemuImageSummary) -> Unit,
+    onResetData: (AemuImageSummary) -> Unit,
+    onCloneImage: (AemuImageSummary) -> Unit,
+    onDelete: (AemuImageSummary) -> Unit
+) {
+    var elapsedSec by remember(importStartedAtMs) { mutableStateOf(0L) }
+    LaunchedEffect(importStartedAtMs) {
+        if (importStartedAtMs == null) {
+            elapsedSec = 0L
+        } else {
+            while (true) {
+                elapsedSec = ((System.currentTimeMillis() - importStartedAtMs) / 1000L).coerceAtLeast(0L)
+                delay(1000L)
+            }
+        }
+    }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = NovaPalette.Surface),
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, NovaPalette.Cyan.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = "Android Rootfs (AEMU Engine)",
+                    color = NovaPalette.Cyan,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "Zero-copy Fast Local import (Download/Documents) or multi-file SAF (.zip / .7z / .tar.gz / .img / .aessvm)",
+                    color = NovaPalette.TextMuted,
+                    fontSize = 11.sp
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = onFastLocalClick,
+                    enabled = importProgress == null,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = NovaPalette.Cyan,
+                        contentColor = Color(0xFF04121C)
+                    ),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Fast Local", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                }
+                OutlinedButton(
+                    onClick = onImportClick,
+                    enabled = importProgress == null,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("SAF Import (Multi)", color = NovaPalette.Cyan, fontSize = 12.sp)
+                }
+            }
+            OutlinedButton(
+                onClick = onCloneHostClick,
+                enabled = importProgress == null,
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Clone Host System (Root · Experimental)", color = NovaPalette.Emerald, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+
+            if (importProgress != null) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val mins = elapsedSec / 60
+                        val secs = elapsedSec % 60
+                        val timer = String.format("%02d:%02d", mins, secs)
+                        Text(
+                            text = "${importStage.ifBlank { "Importing Android rootfs…" }}  [$timer]",
+                            color = NovaPalette.TextSecondary,
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = onCancelImport,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                        ) {
+                            Text("Cancel", color = NovaPalette.Coral, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    if (importProgress < 0f) {
+                        LinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = NovaPalette.Cyan,
+                            trackColor = NovaPalette.SurfaceElevated
+                        )
+                    } else {
+                        LinearProgressIndicator(
+                            progress = { importProgress.coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth(),
+                            color = NovaPalette.Cyan,
+                            trackColor = NovaPalette.SurfaceElevated
+                        )
+                    }
+                }
+            }
+
+            if (images.isEmpty()) {
+                Text(
+                    text = "No AEMU Android images imported yet. Use Fast Local for zero-copy unpacking from Download/Documents, or SAF Import.",
+                    color = NovaPalette.TextMuted,
+                    fontSize = 12.sp
+                )
+            } else {
+                images.forEach { img ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(NovaPalette.SurfaceElevated)
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = img.name,
+                                color = NovaPalette.TextPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(
+                                onClick = { onDelete(img) },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Delete,
+                                    contentDescription = "Delete image",
+                                    tint = NovaPalette.Coral,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            NovaTag("API ${img.api}", NovaPalette.Cyan)
+                            NovaTag(img.engine, NovaPalette.Emerald)
+                            NovaTag(img.abi, NovaPalette.TextSecondary)
+                            if (img.sizeBytes > 0L) {
+                                NovaTag(formatBytes(img.sizeBytes), NovaPalette.TextMuted)
+                            }
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { onCreateVm(img) },
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text("Create VM", color = NovaPalette.Cyan, fontSize = 12.sp)
+                            }
+                            OutlinedButton(
+                                onClick = { onResetData(img) },
+                                enabled = importProgress == null,
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text("Reset /data", color = NovaPalette.Amber, fontSize = 12.sp)
+                            }
+                            OutlinedButton(
+                                onClick = { onCloneImage(img) },
+                                enabled = importProgress == null,
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text("Clone", color = NovaPalette.TextSecondary, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FastLocalFirmwareDialog(
+    files: List<LocalFirmwareCandidate>,
+    hasAllFilesAccess: Boolean,
+    onGrantAllFilesAccess: () -> Unit,
+    onRefresh: () -> Unit,
+    onImportSelected: (List<LocalFirmwareCandidate>) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var selectedPaths by remember(files) { mutableStateOf(setOf<String>()) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = NovaPalette.SurfaceElevated,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "Fast Local Import (Zero-Copy)",
+                    color = NovaPalette.TextPrimary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = onRefresh, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Default.Refresh, contentDescription = "Rescan", tint = NovaPalette.Cyan)
+                }
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 360.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (!hasAllFilesAccess) {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = NovaPalette.Amber.copy(alpha = 0.14f)),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = "Grant All Files Access to read ROMs directly from Download/Documents with zero SAF copy overhead.",
+                                color = NovaPalette.Amber,
+                                fontSize = 11.sp
+                            )
+                            Button(
+                                onClick = onGrantAllFilesAccess,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = NovaPalette.Amber,
+                                    contentColor = Color(0xFF1A1206)
+                                ),
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                            ) {
+                                Text("Grant All Files Access", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+                if (files.isEmpty()) {
+                    Text(
+                        text = "No firmware files (.zip, .7z, .img, .tar.gz, .aessvm) found in Download / Documents / AEmulatorPlus.",
+                        color = NovaPalette.TextMuted,
+                        fontSize = 12.sp
+                    )
+                } else {
+                    Text(
+                        text = "Tap one or more files (e.g. system.img + boot.img) to unpack directly without copying:",
+                        color = NovaPalette.TextSecondary,
+                        fontSize = 11.sp
+                    )
+                    files.forEach { f ->
+                        val checked = f.path in selectedPaths
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (checked) NovaPalette.Cyan.copy(alpha = 0.14f) else NovaPalette.Surface)
+                                .clickable {
+                                    selectedPaths = if (checked) selectedPaths - f.path else selectedPaths + f.path
+                                }
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(
+                                checked = checked,
+                                onCheckedChange = {
+                                    selectedPaths = if (it) selectedPaths + f.path else selectedPaths - f.path
+                                }
+                            )
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = f.name,
+                                    color = NovaPalette.TextPrimary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = "${f.folder} · ${formatBytes(f.sizeBytes)}",
+                                    color = NovaPalette.TextMuted,
+                                    fontSize = 10.sp,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = selectedPaths.isNotEmpty(),
+                onClick = {
+                    val chosen = files.filter { it.path in selectedPaths }
+                    if (chosen.isNotEmpty()) onImportSelected(chosen)
+                }
+            ) {
+                Text(
+                    text = if (selectedPaths.size > 1) "Import (${selectedPaths.size})" else "Fast Import",
+                    color = if (selectedPaths.isNotEmpty()) NovaPalette.Cyan else NovaPalette.TextMuted,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
+        }
+    )
 }

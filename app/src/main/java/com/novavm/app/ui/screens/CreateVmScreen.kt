@@ -77,11 +77,21 @@ fun CreateVmScreen(
     onBack: () -> Unit,
     onCreated: (String) -> Unit
 ) {
-    var name by remember { mutableStateOf("NovaVM Pixel") }
+    var name by remember { mutableStateOf("NovaVM Android 12") }
     var architecture by remember { mutableStateOf(VmArchitecture.ARM64) }
-    var backend by remember { mutableStateOf(VmBackendType.AUTO) }
+    var backend by remember { mutableStateOf(VmBackendType.AEMU) }
+    var aemuImageId by remember(state.aemuImages) {
+        mutableStateOf(state.aemuImages.firstOrNull()?.id.orEmpty())
+    }
+    var aemuImageLabel by remember(state.aemuImages) {
+        mutableStateOf(
+            state.aemuImages.firstOrNull()?.let { "${it.name} (API ${it.api})" }
+                ?: "No AEMU image imported (import in ROMs tab)"
+        )
+    }
+    var aemuMenu by remember { mutableStateOf(false) }
     var romPath by remember { mutableStateOf("") }
-    var romLabel by remember { mutableStateOf("Create Empty Disk") }
+    var romLabel by remember { mutableStateOf("Select QEMU Disk Image") }
     var romMenu by remember { mutableStateOf(false) }
 
     var cpuCores by remember { mutableStateOf(4) }
@@ -166,7 +176,10 @@ fun CreateVmScreen(
                 }
                 Spacer(Modifier.height(10.dp))
                 FieldLabel("Backend")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     VmBackendType.entries.forEach { type ->
                         FilterChip(
                             selected = backend == type,
@@ -177,57 +190,122 @@ fun CreateVmScreen(
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                FieldLabel("System Image")
-                Box {
-                    OutlinedButton(
-                        onClick = { romMenu = true },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Text(
-                            text = romLabel,
-                            color = NovaPalette.TextPrimary,
-                            modifier = Modifier.weight(1f),
-                            fontSize = 13.sp
-                        )
-                        Icon(Icons.Default.ArrowDropDown, null, tint = NovaPalette.TextSecondary)
-                    }
-                    DropdownMenu(
-                        expanded = romMenu,
-                        onDismissRequest = { romMenu = false },
-                        modifier = Modifier.background(NovaPalette.SurfaceElevated)
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Create Empty Disk", color = NovaPalette.Cyan) },
-                            onClick = {
-                                romMenu = false
-                                romPath = ""
-                                romLabel = "Create Empty Disk"
-                            }
-                        )
-                        state.importedRoms.forEach { rom ->
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        "${rom.displayName}  (${rom.format})",
-                                        color = NovaPalette.TextPrimary,
-                                        fontSize = 13.sp
+                if (backend == VmBackendType.AEMU) {
+                    FieldLabel("Android Rootfs (AEMU)")
+                    Box {
+                        OutlinedButton(
+                            onClick = { aemuMenu = true },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(
+                                text = aemuImageLabel,
+                                color = if (aemuImageId.isNotBlank()) NovaPalette.TextPrimary else NovaPalette.Amber,
+                                modifier = Modifier.weight(1f),
+                                fontSize = 13.sp
+                            )
+                            Icon(Icons.Default.ArrowDropDown, null, tint = NovaPalette.TextSecondary)
+                        }
+                        DropdownMenu(
+                            expanded = aemuMenu,
+                            onDismissRequest = { aemuMenu = false },
+                            modifier = Modifier.background(NovaPalette.SurfaceElevated)
+                        ) {
+                            if (state.aemuImages.isEmpty()) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            "No images yet — import an Android 12 rootfs in ROMs tab",
+                                            color = NovaPalette.TextMuted,
+                                            fontSize = 12.sp
+                                        )
+                                    },
+                                    onClick = { aemuMenu = false }
+                                )
+                            } else {
+                                state.aemuImages.forEach { img ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                "${img.name}  (API ${img.api} · ${img.abi})",
+                                                color = NovaPalette.TextPrimary,
+                                                fontSize = 13.sp
+                                            )
+                                        },
+                                        onClick = {
+                                            aemuMenu = false
+                                            aemuImageId = img.id
+                                            aemuImageLabel = "${img.name} (API ${img.api})"
+                                        }
                                     )
-                                },
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    FieldLabel("System Image (QEMU)")
+                    Box {
+                        OutlinedButton(
+                            onClick = { romMenu = true },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(
+                                text = romLabel,
+                                color = NovaPalette.TextPrimary,
+                                modifier = Modifier.weight(1f),
+                                fontSize = 13.sp
+                            )
+                            Icon(Icons.Default.ArrowDropDown, null, tint = NovaPalette.TextSecondary)
+                        }
+                        DropdownMenu(
+                            expanded = romMenu,
+                            onDismissRequest = { romMenu = false },
+                            modifier = Modifier.background(NovaPalette.SurfaceElevated)
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Create Empty Disk", color = NovaPalette.Cyan) },
                                 onClick = {
                                     romMenu = false
-                                    romPath = rom.absolutePath
-                                    romLabel = rom.displayName
+                                    romPath = ""
+                                    romLabel = "Create Empty Disk"
                                 }
                             )
+                            state.importedRoms.forEach { rom ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            "${rom.displayName}  (${rom.format})",
+                                            color = NovaPalette.TextPrimary,
+                                            fontSize = 13.sp
+                                        )
+                                    },
+                                    onClick = {
+                                        romMenu = false
+                                        romPath = rom.absolutePath
+                                        romLabel = rom.displayName
+                                    }
+                                )
+                            }
                         }
                     }
                 }
             }
         }
 
-        item {
-            FormCard(title = "Hardware") {
+        if (backend == VmBackendType.AEMU) {
+            item {
+                FormCard(title = "AEMU Engine") {
+                    Text(
+                        text = "Display resolution, DPI, RAM, Mobile Data (RIL), VPN, Magisk Root, and hardware passthrough are configured directly in VM Settings (image.json) after creation.",
+                        color = NovaPalette.TextSecondary,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+        } else {
+            item {
+                FormCard(title = "Hardware") {
                 SliderField(
                     label = "CPU Cores",
                     valueText = "$cpuCores cores",
@@ -244,14 +322,16 @@ fun CreateVmScreen(
                     steps = 0,
                     onChange = { ramMb = (it / 256f).roundToInt() * 256 }
                 )
-                SliderField(
-                    label = "Disk Size",
-                    valueText = "$diskGb GB",
-                    value = diskGb.toFloat(),
-                    range = 4f..64f,
-                    steps = 59,
-                    onChange = { diskGb = it.roundToInt().coerceIn(4, 64) }
-                )
+                if (backend != VmBackendType.AEMU) {
+                    SliderField(
+                        label = "Disk Size",
+                        valueText = "$diskGb GB",
+                        value = diskGb.toFloat(),
+                        range = 4f..64f,
+                        steps = 59,
+                        onChange = { diskGb = it.roundToInt().coerceIn(4, 64) }
+                    )
+                }
                 SliderField(
                     label = "DPI",
                     valueText = dpi.toString(),
@@ -395,6 +475,7 @@ fun CreateVmScreen(
                 ToggleRow("MagiskHide (Hide Root)", magiskHide) { magiskHide = it }
             }
         }
+        }
 
         item {
             Button(
@@ -414,7 +495,8 @@ fun CreateVmScreen(
                             name = name,
                             architecture = architecture,
                             backendType = backend,
-                            romPath = romPath,
+                            romPath = if (backend == VmBackendType.AEMU) "" else romPath,
+                            aemuImageId = if (backend == VmBackendType.AEMU) aemuImageId else "",
                             hardware = hardware,
                             deviceSpoof = spoof,
                             rootXposed = RootXposedConfig(

@@ -1,0 +1,4 @@
+[submodule "aemu"]
+	path = aemu
+	url = https://github.com/goroncygrzesiek26/AEmulator-Plus.git
+	branch = novavm-library

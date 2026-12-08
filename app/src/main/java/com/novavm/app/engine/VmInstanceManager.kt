@@ -63,6 +63,7 @@ class VmInstanceManager(
     private val capabilitiesProvider: () -> HostCapabilities = { HostCapabilities.conservative() },
     private val qemuBackend: QemuBackend = QemuBackend(),
     private val avfBackend: AvfBackend = AvfBackend(qemuBackend),
+    private val aemuBackend: AemuBackend = AemuBackend(),
     private val virtualGps: VirtualGpsEngine = VirtualGpsEngine(),
     private val clock: () -> Long = System::currentTimeMillis,
     private val consoleLimit: Int = 400,
@@ -71,7 +72,9 @@ class VmInstanceManager(
      * `filesDir/runtime/bin/` are automatically resolved as argv[0]; when null, resolution
      * falls back to PATH lookup (preserving default behavior for unit tests).
      */
-    private val runtimeSetup: RuntimeSetupManager? = null
+    private val runtimeSetup: RuntimeSetupManager? = null,
+    /** Optional embedded AEmulator adapter; null in Context-free JVM unit tests. */
+    val aemuAdapter: AemuEngineAdapter? = null
 ) {
 
     private val lock = Any()
@@ -118,8 +121,14 @@ class VmInstanceManager(
             val profiles = repository.loadAll()
             val known = profiles.map { profile ->
                 val previous = runtime[profile.id]
-                (previous ?: VmRuntimeState(vmId = profile.id, name = profile.name)).copy(
+                val initialBackend = if (profile.backendType == VmBackendType.AEMU || profile.aemuImageId.isNotBlank()) {
+                    "AEMU"
+                } else {
+                    profile.backendType.name
+                }
+                (previous ?: VmRuntimeState(vmId = profile.id, name = profile.name, backendName = initialBackend)).copy(
                     name = profile.name,
+                    backendName = previous?.backendName?.takeIf { previous.status != VmStatus.STOPPED } ?: initialBackend,
                     vncPort = profile.vncPort,
                     qmpPort = profile.qmpPort,
                     adbPort = profile.adbForwardPort,
@@ -187,7 +196,8 @@ class VmInstanceManager(
         hardware: VmHardwareConfig = VmHardwareConfig(),
         deviceSpoof: DeviceSpoofConfig = DevicePresets.pixel8Pro,
         rootXposed: RootXposedConfig = RootXposedConfig(),
-        virtualLocation: VirtualLocationConfig = VirtualLocationConfig()
+        virtualLocation: VirtualLocationConfig = VirtualLocationConfig(),
+        aemuImageId: String = ""
     ): VmProfile {
         val id = UUID.randomUUID().toString()
         repository.ensureVmDirectories(id)
@@ -199,6 +209,7 @@ class VmInstanceManager(
             backendType = backendType,
             romPath = "",
             diskImagePath = disk.absolutePath,
+            aemuImageId = aemuImageId,
             hardware = hardware,
             deviceSpoof = deviceSpoof,
             rootXposed = rootXposed,
@@ -208,9 +219,15 @@ class VmInstanceManager(
         return synchronized(lock) {
             val stored = repository.create(profile)
             repository.ensureVmDirectories(stored.id)
+            val initialBackend = if (stored.backendType == VmBackendType.AEMU || stored.aemuImageId.isNotBlank()) {
+                "AEMU"
+            } else {
+                stored.backendType.name
+            }
             runtime[stored.id] = VmRuntimeState(
                 vmId = stored.id,
                 name = stored.name,
+                backendName = initialBackend,
                 vncPort = stored.vncPort,
                 qmpPort = stored.qmpPort,
                 adbPort = stored.adbForwardPort
@@ -304,6 +321,86 @@ class VmInstanceManager(
             }
             appendConsole(vmId, "Launching ${backend.backendName}: ${command.joinToString(" ")}")
 
+            if (backend.backendType == VmBackendType.AEMU) {
+                val adapter = aemuAdapter
+                val imageId = profile.aemuImageId
+                if (adapter == null) {
+                    update(vmId) {
+                        it.copy(
+                            status = VmStatus.ERROR,
+                            backendName = backend.backendName,
+                            errorMessage = "AEmulator engine adapter is not initialized"
+                        )
+                    }
+                    appendConsole(vmId, "[ERR] AEmulator adapter unavailable")
+                    return false
+                }
+                if (imageId.isBlank()) {
+                    update(vmId) {
+                        it.copy(
+                            status = VmStatus.ERROR,
+                            backendName = backend.backendName,
+                            errorMessage = "No Android rootfs image assigned to this AEMU VM"
+                        )
+                    }
+                    appendConsole(vmId, "[ERR] No AEMU rootfs image assigned (import one in ROMs tab)")
+                    return false
+                }
+                val started = adapter.start(
+                    vmId = vmId,
+                    imageId = imageId,
+                    onLog = { line -> appendConsole(vmId, line) },
+                    onBootFinished = { running, failure ->
+                        if (!running || failure != null) {
+                            val reason = failure ?: "AEmulator image '$imageId' exited during boot"
+                            update(vmId) {
+                                it.copy(
+                                    status = VmStatus.ERROR,
+                                    backendName = backend.backendName,
+                                    errorMessage = reason
+                                )
+                            }
+                            appendConsole(vmId, "[ERR] AEmulator boot failed: $reason")
+                        } else {
+                            update(vmId) {
+                                it.copy(
+                                    status = VmStatus.RUNNING,
+                                    backendName = backend.backendName,
+                                    pid = android.os.Process.myPid(),
+                                    startedAtEpochMs = it.startedAtEpochMs ?: clock(),
+                                    errorMessage = null
+                                )
+                            }
+                            appendConsole(vmId, "[ OK ] AEmulator guest running (image=$imageId)")
+                        }
+                    }
+                )
+                if (!started) {
+                    val reason = "AEmulator image '$imageId' not found"
+                    update(vmId) {
+                        it.copy(
+                            status = VmStatus.ERROR,
+                            backendName = backend.backendName,
+                            errorMessage = reason
+                        )
+                    }
+                    appendConsole(vmId, "[ERR] $reason")
+                    return false
+                }
+                update(vmId) {
+                    it.copy(
+                        status = VmStatus.RUNNING,
+                        backendName = backend.backendName,
+                        pid = android.os.Process.myPid(),
+                        startedAtEpochMs = clock(),
+                        errorMessage = null
+                    )
+                }
+                appendConsole(vmId, "[ .. ] AEmulator boot started in background (image=$imageId)")
+                syncVirtualLocation(vmId, reason = "start")
+                return true
+            }
+
             val process = launchQemuProcess(vmId, command, capabilities)
             // A Process object alone is not proof of a guest: it can be dead on
             // arrival. Only a live process may be reported as RUNNING.
@@ -354,6 +451,7 @@ class VmInstanceManager(
      * console-only session.
      */
     fun isGuestAlive(vmId: String): Boolean = synchronized(lock) {
+        if (aemuAdapter?.isRunning(vmId) == true) return true
         processes[vmId]?.isAlive == true
     }
 
@@ -363,6 +461,7 @@ class VmInstanceManager(
             if (current.status == VmStatus.STOPPED) return false
             processes.remove(vmId)
         }
+        aemuAdapter?.stop(vmId)
         if (process != null) {
             val pid = pidOf(process)
             destroyQuietly(process)
@@ -506,12 +605,13 @@ class VmInstanceManager(
 
     private fun resolveBackend(profile: VmProfile, capabilities: HostCapabilities): VmBackend =
         when (profile.backendType) {
+            VmBackendType.AEMU -> aemuBackend
             VmBackendType.QEMU -> qemuBackend
             VmBackendType.AVF -> if (avfBackend.isSupported(capabilities)) avfBackend else qemuBackend
-            // AVF does not execute a real guest process yet, so an automatic
-            // choice must stay on QEMU; AVF remains available for profiles that
-            // explicitly ask for it.
-            VmBackendType.AUTO -> qemuBackend
+            // Automatic choice prefers AEMU when an AEMU rootfs image is bound;
+            // otherwise falls back to QEMU.
+            VmBackendType.AUTO ->
+                if (profile.aemuImageId.isNotBlank() && aemuAdapter != null) aemuBackend else qemuBackend
         }
 
     /**
