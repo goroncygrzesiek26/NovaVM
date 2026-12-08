@@ -132,6 +132,18 @@ object RuntimeCatalog {
             isArchive = true
         ),
         RuntimePackageItem(
+            id = "termux-qemu-utils",
+            name = "Termux QEMU Utils (qemu-img)",
+            version = "qemu-utils 11.1.4",
+            kind = RuntimeAssetKind.RUNTIME_BUNDLE,
+            targetFileName = "qemu-utils.deb",
+            description = "Official Termux qemu-utils package providing qemu-img for creating, resizing, and snapshotting qcow2 virtual disks.",
+            downloadUrl = "https://packages.termux.dev/apt/termux-main/pool/main/q/qemu-utils/qemu-utils_1%3a11.1.4_aarch64.deb",
+            mirrorUrl = "https://mirrors.ustc.edu.cn/termux/apt/termux-main/pool/main/q/qemu-utils/qemu-utils_1%3a11.1.4_aarch64.deb",
+            approxSizeMb = 4,
+            isArchive = true
+        ),
+        RuntimePackageItem(
             id = "termux-qemu-x86-64",
             name = "Termux QEMU x86_64 (Full / Non-Headless)",
             version = "qemu-system-x86-64 11.1.4 (termux-x11)",
