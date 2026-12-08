@@ -123,6 +123,7 @@ fun RomManagerScreen(
     var archFilter by remember { mutableStateOf(ARCHITECTURE_FILTERS.first()) }
     var showTermuxGuide by remember { mutableStateOf(false) }
     var showFastLocalDialog by remember { mutableStateOf(false) }
+    var showCloneHostDialog by remember { mutableStateOf(false) }
     var resetTarget by remember { mutableStateOf<AemuImageSummary?>(null) }
 
     val runtimeStatus by vm.runtimeStatus.collectAsState()
@@ -202,6 +203,10 @@ fun RomManagerScreen(
                     showFastLocalDialog = true
                 },
                 onImportClick = { aemuPicker.launch(arrayOf("*/*")) },
+                onCloneHostClick = {
+                    vm.resetHostCloneState()
+                    showCloneHostDialog = true
+                },
                 onCancelImport = { vm.cancelAemuImport() },
                 onCreateVm = { img -> vm.createVmFromAemuImage(img) },
                 onResetData = { img -> resetTarget = img },
@@ -443,6 +448,14 @@ fun RomManagerScreen(
                 vm.importAemuLocalFiles(chosen)
             },
             onDismiss = { showFastLocalDialog = false }
+        )
+    }
+
+    if (showCloneHostDialog) {
+        CloneHostSystemDialog(
+            vm = vm,
+            onCreateVm = { img -> vm.createVmFromAemuImage(img) },
+            onDismiss = { showCloneHostDialog = false }
         )
     }
 
@@ -1372,6 +1385,7 @@ private fun AemuRootfsSection(
     importStartedAtMs: Long?,
     onFastLocalClick: () -> Unit,
     onImportClick: () -> Unit,
+    onCloneHostClick: () -> Unit,
     onCancelImport: () -> Unit,
     onCreateVm: (AemuImageSummary) -> Unit,
     onResetData: (AemuImageSummary) -> Unit,
@@ -1438,6 +1452,14 @@ private fun AemuRootfsSection(
                 ) {
                     Text("SAF Import (Multi)", color = NovaPalette.Cyan, fontSize = 12.sp)
                 }
+            }
+            OutlinedButton(
+                onClick = onCloneHostClick,
+                enabled = importProgress == null,
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Clone Host System (Root · Experimental)", color = NovaPalette.Emerald, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
 
             if (importProgress != null) {

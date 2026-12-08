@@ -37,6 +37,9 @@ import com.novavm.app.engine.AemuImageSummary
 import com.novavm.app.engine.AemuVmSettings
 import com.novavm.app.engine.DiskImageInfo
 import com.novavm.app.engine.HostCapabilities
+import com.novavm.app.engine.HostPartitionItem
+import com.novavm.app.engine.HostSystemCloner
+import com.novavm.app.engine.HostSystemInfo
 import com.novavm.app.engine.LocalFirmwareCandidate
 import com.novavm.app.engine.NativeEngine
 import com.novavm.app.engine.QmpConsoleEntry
@@ -66,6 +69,22 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
+
+/** UI state for the 3-step Clone Host System (Experimental) wizard. */
+data class HostCloneUiState(
+    val hostInfo: HostSystemInfo = HostSystemInfo.collect(),
+    val checkingRoot: Boolean = false,
+    val rootChecked: Boolean = false,
+    val rootGranted: Boolean = false,
+    val scanningPartitions: Boolean = false,
+    val partitions: List<HostPartitionItem> = emptyList(),
+    val cloning: Boolean = false,
+    val progress: Float = 0f,
+    val stage: String = "",
+    val startedAtMs: Long? = null,
+    val error: String? = null,
+    val clonedImage: AemuImageSummary? = null
+)
 
 /** Transient user-facing message rendered as a snackbar. */
 data class UiMessage(
@@ -180,6 +199,12 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
     /** Most recent storage telemetry snapshot for each VM. */
     private val _storageStats = MutableStateFlow<Map<String, VmStorageStats>>(emptyMap())
     val storageStats: StateFlow<Map<String, VmStorageStats>> = _storageStats.asStateFlow()
+
+    /** State for the 3-step Clone Host System (Experimental) wizard. */
+    private val _hostClone = MutableStateFlow(HostCloneUiState())
+    val hostClone: StateFlow<HostCloneUiState> = _hostClone.asStateFlow()
+    @Volatile
+    private var activeHostCloner: HostSystemCloner? = null
 
     init {
         refresh()
@@ -382,6 +407,121 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
     fun cancelAemuImport() {
         app.aemuEngineAdapter.cancelImport()
         _state.update { it.copy(aemuImportStage = "Cancelling import…") }
+    }
+
+    // ------------------------------------------------------------- Clone Host System
+
+    fun resetHostCloneState() {
+        if (!_hostClone.value.cloning) {
+            _hostClone.value = HostCloneUiState(hostInfo = HostSystemInfo.collect())
+        }
+    }
+
+    fun verifyHostRoot() {
+        _hostClone.update { it.copy(checkingRoot = true, error = null) }
+        io {
+            val granted = onDisk { HostSystemCloner(app).checkRootAccess() }
+            _hostClone.update {
+                it.copy(
+                    checkingRoot = false,
+                    rootChecked = true,
+                    rootGranted = granted,
+                    error = if (granted) null else "Root (su) access denied or not available on this device"
+                )
+            }
+            if (granted) {
+                scanHostPartitions()
+            }
+        }
+    }
+
+    fun scanHostPartitions() {
+        _hostClone.update { it.copy(scanningPartitions = true, error = null) }
+        io {
+            val found = onDisk { HostSystemCloner(app).scanPartitions() }
+            _hostClone.update {
+                it.copy(
+                    scanningPartitions = false,
+                    partitions = found,
+                    error = if (found.isEmpty()) "No readable host system partitions found via su" else null
+                )
+            }
+        }
+    }
+
+    fun startHostClone(
+        imageName: String,
+        selectedPartitions: List<HostPartitionItem>,
+        importVendorServices: Boolean
+    ) {
+        if (_hostClone.value.cloning) return
+        val startMs = System.currentTimeMillis()
+        _hostClone.update {
+            it.copy(
+                cloning = true,
+                progress = 0.01f,
+                stage = "Starting host system clone…",
+                startedAtMs = startMs,
+                error = null,
+                clonedImage = null
+            )
+        }
+        io {
+            val cloner = HostSystemCloner(app)
+            activeHostCloner = cloner
+            try {
+                val created = onDisk {
+                    cloner.cloneHostSystem(
+                        imageName = imageName,
+                        selectedPartitions = selectedPartitions,
+                        importVendorServices = importVendorServices,
+                        onProgress = { stage, prog ->
+                            _hostClone.update { it.copy(stage = stage, progress = prog.coerceIn(0f, 1f)) }
+                        }
+                    )
+                }
+                val images = onDisk { app.aemuEngineAdapter.listImages() }
+                val settings = onDisk {
+                    runCatching { app.aemuEngineAdapter.listAllSettings() }.getOrDefault(emptyMap())
+                }
+                _state.update {
+                    it.copy(
+                        aemuImages = images,
+                        aemuSettings = it.aemuSettings + settings
+                    )
+                }
+                val elapsed = ((System.currentTimeMillis() - startMs) / 1000L).coerceAtLeast(1L)
+                _hostClone.update {
+                    it.copy(
+                        cloning = false,
+                        progress = 1f,
+                        stage = "Cloned ${created.name} in ${elapsed}s",
+                        startedAtMs = null,
+                        clonedImage = created
+                    )
+                }
+                toast("Host system cloned: ${created.name} (${elapsed}s)")
+            } catch (t: Throwable) {
+                val msg = t.message ?: t.javaClass.simpleName
+                val wasCancelled = msg.contains("cancel", ignoreCase = true)
+                _hostClone.update {
+                    it.copy(
+                        cloning = false,
+                        startedAtMs = null,
+                        stage = if (wasCancelled) "Cancelled" else "Clone failed",
+                        error = if (wasCancelled) null else msg
+                    )
+                }
+                toast(if (wasCancelled) "Host clone cancelled" else "Host clone failed: $msg", isError = !wasCancelled)
+            } finally {
+                if (activeHostCloner === cloner) activeHostCloner = null
+            }
+        }
+    }
+
+    fun cancelHostClone() {
+        activeHostCloner?.cancel()
+        _hostClone.update { it.copy(stage = "Cancelling clone…") }
     }
 
     fun factoryResetAemuImage(imageId: String) {
