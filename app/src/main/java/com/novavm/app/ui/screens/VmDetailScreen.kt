@@ -2737,6 +2737,25 @@ private fun AemuNetworkDevicesTab(profile: VmProfile, vm: NovaVmViewModel) {
                         fontWeight = FontWeight.SemiBold
                     )
                     AemuSwitchRow(
+                        "Emulated Wi-Fi",
+                        "Expose a connected Wi-Fi network carrying host internet",
+                        s.wifi
+                    ) { s = s.copy(wifi = it) }
+                    if (s.wifi) {
+                        OutlinedTextField(
+                            value = s.wifiSsid,
+                            onValueChange = { s = s.copy(wifiSsid = it) },
+                            label = { Text("Wi-Fi SSID", fontSize = 11.sp) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        AemuSwitchRow(
+                            "Wi-Fi Auto-Connect",
+                            "Automatically join SSID on boot",
+                            s.wifiAutoConnect
+                        ) { s = s.copy(wifiAutoConnect = it) }
+                    }
+                    AemuSwitchRow(
                         "Mobile Data & Radio (RIL)",
                         "Emulate cellular modem / SIM / mobile data (off = Wi-Fi tablet)",
                         s.radio
@@ -2756,6 +2775,46 @@ private fun AemuNetworkDevicesTab(profile: VmProfile, vm: NovaVmViewModel) {
                         "Expose guest adbd over local TCP on boot",
                         s.adbNet
                     ) { s = s.copy(adbNet = it) }
+                }
+            }
+        }
+
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = NovaPalette.Surface),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        "Boot & System Tweaks",
+                        color = NovaPalette.Cyan,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    AemuSwitchRow(
+                        "Disable Watchdog (Android 14+)",
+                        "Stop system_server 60s watchdog timer during slow boots",
+                        s.disableWatchdog
+                    ) { s = s.copy(disableWatchdog = it) }
+                    AemuSwitchRow(
+                        "Use ART Boot Image",
+                        "Enable precompiled ART boot image & dex2oat skip",
+                        s.useArtBootImage
+                    ) { s = s.copy(useArtBootImage = it) }
+                    AemuSwitchRow(
+                        "Skip Setup Wizard",
+                        "Bypass Google / Android initial setup wizard",
+                        s.skipSetupWizard
+                    ) { s = s.copy(skipSetupWizard = it) }
+                    AemuSwitchRow(
+                        "Disable Google Apps",
+                        "Prevent GMS / Google apps from starting at boot",
+                        s.disableGoogleApps
+                    ) { s = s.copy(disableGoogleApps = it) }
                 }
             }
         }
