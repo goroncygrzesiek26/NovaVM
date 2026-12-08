@@ -368,6 +368,13 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun deleteAemuImage(imageId: String) {
+        _state.update {
+            it.copy(
+                aemuImages = it.aemuImages.filterNot { img -> img.id == imageId },
+                aemuSettings = it.aemuSettings - imageId
+            )
+        }
+        toast("Deleting AEMU image…")
         io {
             val ok = onDisk { app.aemuEngineAdapter.deleteImage(imageId) }
             val images = onDisk { app.aemuEngineAdapter.listImages() }

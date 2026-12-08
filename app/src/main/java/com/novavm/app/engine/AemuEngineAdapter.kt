@@ -239,8 +239,18 @@ class AemuEngineAdapter(private val ctx: Context) {
     fun deleteImage(id: String): Boolean {
         if (activeImageId == id) stop()
         return runCatching {
-            ImageStore.delete(ctx, id)
-            true
+            val dir = VmPaths(ctx, id).dir
+            // Remove image.json first so the image disappears immediately from ImageStore.list()
+            // even while a multi-GB rootfs is being wiped.
+            File(dir, "image.json").delete()
+            // Ensure directories are rwx before wiping (Android 14-17 rootfs often has 0555/0500 dirs).
+            runCatching {
+                Runtime.getRuntime().exec(arrayOf("sh", "-c", "chmod -R u+rwx \"$1\" 2>/dev/null; rm -rf \"$1\"", "--", dir.absolutePath)).waitFor()
+            }
+            if (dir.exists()) {
+                ImageStore.delete(ctx, id)
+            }
+            !dir.exists() || !File(dir, "image.json").exists()
         }.getOrDefault(false)
     }
 
