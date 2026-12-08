@@ -77,7 +77,8 @@ class AemuEngineAdapter(private val ctx: Context) {
         vmId: String,
         imageId: String,
         onLog: (String) -> Unit,
-        onFrame: () -> Unit = {}
+        onFrame: () -> Unit = {},
+        onBootFinished: (running: Boolean, failure: String?) -> Unit = { _, _ -> }
     ): Boolean {
         if (vm != null) {
             if (activeVmId == vmId) return true
@@ -87,10 +88,20 @@ class AemuEngineAdapter(private val ctx: Context) {
         val guest = GuestVm(ctx, image)
         guest.onLog(onLog)
         guest.onFrame = onFrame
-        guest.boot()
         vm = guest
         activeVmId = vmId
         activeImageId = imageId
+        Thread(
+            {
+                runCatching { guest.boot() }.onFailure { err ->
+                    onLog("✖ boot exception: ${err.message ?: err.javaClass.simpleName}")
+                }
+                val running = isRunning(vmId)
+                val fail = failureMessage(vmId)
+                onBootFinished(running, fail)
+            },
+            "aemu-boot-$imageId"
+        ).apply { isDaemon = true }.start()
         return true
     }
 

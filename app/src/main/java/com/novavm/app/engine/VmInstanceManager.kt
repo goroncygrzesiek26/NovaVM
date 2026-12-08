@@ -337,11 +337,34 @@ class VmInstanceManager(
                 val started = adapter.start(
                     vmId = vmId,
                     imageId = imageId,
-                    onLog = { line -> appendConsole(vmId, line) }
+                    onLog = { line -> appendConsole(vmId, line) },
+                    onBootFinished = { running, failure ->
+                        if (!running || failure != null) {
+                            val reason = failure ?: "AEmulator image '$imageId' exited during boot"
+                            update(vmId) {
+                                it.copy(
+                                    status = VmStatus.ERROR,
+                                    backendName = backend.backendName,
+                                    errorMessage = reason
+                                )
+                            }
+                            appendConsole(vmId, "[ERR] AEmulator boot failed: $reason")
+                        } else {
+                            update(vmId) {
+                                it.copy(
+                                    status = VmStatus.RUNNING,
+                                    backendName = backend.backendName,
+                                    pid = android.os.Process.myPid(),
+                                    startedAtEpochMs = it.startedAtEpochMs ?: clock(),
+                                    errorMessage = null
+                                )
+                            }
+                            appendConsole(vmId, "[ OK ] AEmulator guest running (image=$imageId)")
+                        }
+                    }
                 )
-                val failure = adapter.failureMessage(vmId)
-                if (!started || failure != null || !adapter.isRunning(vmId)) {
-                    val reason = failure ?: "AEmulator image '$imageId' failed to start"
+                if (!started) {
+                    val reason = "AEmulator image '$imageId' not found"
                     update(vmId) {
                         it.copy(
                             status = VmStatus.ERROR,
@@ -349,7 +372,7 @@ class VmInstanceManager(
                             errorMessage = reason
                         )
                     }
-                    appendConsole(vmId, "[ERR] AEmulator boot failed: $reason")
+                    appendConsole(vmId, "[ERR] $reason")
                     return false
                 }
                 update(vmId) {
@@ -361,7 +384,7 @@ class VmInstanceManager(
                         errorMessage = null
                     )
                 }
-                appendConsole(vmId, "[ OK ] AEmulator guest started (image=$imageId)")
+                appendConsole(vmId, "[ .. ] AEmulator boot started in background (image=$imageId)")
                 syncVirtualLocation(vmId, reason = "start")
                 return true
             }
