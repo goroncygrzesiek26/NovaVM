@@ -65,11 +65,17 @@ android {
 
     packaging {
         jniLibs {
-            useLegacyPackaging false
+            // AEmulator engine executables are packaged as lib*.so and MUST be
+            // extracted to nativeLibraryDir on disk so they are executable.
+            useLegacyPackaging true
         }
         resources {
             excludes += ['META-INF/{AL2.0,LGPL2.1}', 'META-INF/DEPENDENCIES']
         }
+    }
+
+    androidResources {
+        noCompress += ['payload', 'tar', 'gz', 'so', 'img']
     }
 
     testOptions {

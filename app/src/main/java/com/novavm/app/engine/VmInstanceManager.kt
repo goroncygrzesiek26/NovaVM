@@ -339,15 +339,17 @@ class VmInstanceManager(
                     imageId = imageId,
                     onLog = { line -> appendConsole(vmId, line) }
                 )
-                if (!started) {
+                val failure = adapter.failureMessage(vmId)
+                if (!started || failure != null || !adapter.isRunning(vmId)) {
+                    val reason = failure ?: "AEmulator image '$imageId' failed to start"
                     update(vmId) {
                         it.copy(
                             status = VmStatus.ERROR,
                             backendName = backend.backendName,
-                            errorMessage = "AEmulator image '$imageId' not found or failed to boot"
+                            errorMessage = reason
                         )
                     }
-                    appendConsole(vmId, "[ERR] Failed to start AEMU image '$imageId'")
+                    appendConsole(vmId, "[ERR] AEmulator boot failed: $reason")
                     return false
                 }
                 update(vmId) {
