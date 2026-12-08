@@ -78,6 +78,15 @@ data class AemuImageSummary(
     val createdAt: Long
 )
 
+/** Local firmware file discovered in shared storage for zero-copy direct import. */
+data class LocalFirmwareCandidate(
+    val path: String,
+    val name: String,
+    val folder: String,
+    val sizeBytes: Long,
+    val lastModified: Long
+)
+
 /**
  * Rich NovaVM adapter over the embedded `:aemu:app` engine.
  * Keeps all `app.aemu.*` types behind a clean boundary so NovaVM ViewModels,
@@ -88,6 +97,8 @@ class AemuEngineAdapter(private val ctx: Context) {
     private var vm: GuestVm? = null
     private var activeVmId: String? = null
     private var activeImageId: String? = null
+    @Volatile
+    private var activeImporter: Importer? = null
 
     init {
         Keeper.ensureChannel(ctx)
@@ -255,19 +266,125 @@ class AemuEngineAdapter(private val ctx: Context) {
     }
 
     /**
-     * Imports an Android ROM / rootfs archive (`.zip`, `.tar.gz`, `.img`, `.7z`, etc.)
+     * Imports one or more Android ROM / rootfs files (`.zip`, `.tar.gz`, `.img`, `.7z`, `.aessvm`, etc.)
      * into AEmulator's canonical `images/<id>/` directory.
+     * Passing `file://` URIs enables direct zero-copy seekable reads without SAF copying.
      */
+    fun importImages(
+        sources: List<Pair<Uri, String>>,
+        onProgress: (String, Float) -> Unit = { _, _ -> },
+        onLog: (String) -> Unit = {}
+    ): AemuImageSummary {
+        val importer = Importer(ctx, onProgress, onLog)
+        activeImporter = importer
+        return try {
+            val mapped = sources.map { (uri, name) -> Importer.Source(uri, name) }
+            val raw = importer.importAll(mapped)
+            val imported = ensureProperEngine(raw)
+            imported.toSummary()
+        } finally {
+            if (activeImporter === importer) activeImporter = null
+        }
+    }
+
     fun importImage(
         uri: Uri,
         displayName: String,
         onProgress: (String, Float) -> Unit = { _, _ -> },
         onLog: (String) -> Unit = {}
-    ): AemuImageSummary {
-        val importer = Importer(ctx, onProgress, onLog)
-        val raw = importer.import(uri, displayName)
-        val imported = ensureProperEngine(raw)
-        return imported.toSummary()
+    ): AemuImageSummary = importImages(listOf(uri to displayName), onProgress, onLog)
+
+    /** Requests cooperative cancellation of any in-flight firmware import. */
+    fun cancelImport() {
+        activeImporter?.cancelled = true
+    }
+
+    /**
+     * Factory-resets an AEMU image by wiping only its `/data` directory while keeping
+     * `/system`, `/vendor`, `/product`, `boot.img`, and `image.json` intact.
+     */
+    fun factoryResetImage(imageId: String): Boolean {
+        if (activeImageId == imageId) stop()
+        return runCatching {
+            val dataDir = File(VmPaths(ctx, imageId).root, "data")
+            if (dataDir.isDirectory) {
+                runCatching {
+                    Runtime.getRuntime().exec(
+                        arrayOf("sh", "-c", "chmod -R u+rwx \"$1\" 2>/dev/null; rm -rf \"$1\"/* \"$1\"/.[!.]* 2>/dev/null", "--", dataDir.absolutePath)
+                    ).waitFor()
+                }
+            }
+            dataDir.mkdirs()
+            true
+        }.getOrDefault(false)
+    }
+
+    /** Clones an existing AEMU image with a clean `/data` (factory-reset copy) without re-unpacking archives. */
+    fun cloneImage(
+        imageId: String,
+        newName: String? = null,
+        onProgress: (String) -> Unit = {}
+    ): AemuImageSummary? {
+        val src = ImageStore.get(ctx, imageId) ?: return null
+        val targetName = newName?.takeIf { it.isNotBlank() } ?: "${src.name} (Clone)"
+        val cloned = ImageStore.clone(
+            ctx = ctx,
+            src = src,
+            name = targetName,
+            copyData = false,
+            progress = onProgress
+        )
+        return ensureProperEngine(cloned).toSummary()
+    }
+
+    /**
+     * Scans common shared-storage directories for firmware archives/images so the user can
+     * import them via direct `file://` URIs (zero SAF copy overhead).
+     */
+    fun scanLocalFirmwareFiles(): List<LocalFirmwareCandidate> {
+        val roots = listOf(
+            File("/storage/emulated/0/Download"),
+            File("/storage/emulated/0/Documents"),
+            File("/storage/emulated/0/AEmulatorPlus"),
+            File("/storage/emulated/0")
+        )
+        val extensions = setOf(
+            "zip", "7z", "rar", "tar", "tgz", "gz", "xz", "bz2",
+            "img", "iso", "bin", "ftf", "sin", "kdz", "aessvm", "md5", "wim", "cab"
+        )
+        val seen = LinkedHashSet<String>()
+        val results = ArrayList<LocalFirmwareCandidate>()
+
+        fun consider(file: File, maxDepth: Int) {
+            if (!file.canRead()) return
+            if (file.isDirectory) {
+                if (maxDepth <= 0) return
+                val name = file.name
+                if (name.startsWith(".") || name == "Android") return
+                file.listFiles()?.forEach { child -> consider(child, maxDepth - 1) }
+                return
+            }
+            if (!file.isFile || file.length() < 1024L * 1024L) return
+            val ext = file.name.substringAfterLast('.', "").lowercase()
+            if (ext !in extensions) return
+            val abs = file.absolutePath
+            if (!seen.add(abs)) return
+            results += LocalFirmwareCandidate(
+                path = abs,
+                name = file.name,
+                folder = file.parentFile?.name.orEmpty(),
+                sizeBytes = file.length(),
+                lastModified = file.lastModified()
+            )
+        }
+
+        roots.forEachIndexed { idx, dir ->
+            if (dir.isDirectory && dir.canRead()) {
+                // Depth 2 for Download/Documents/AEmulatorPlus, depth 1 for top-level /sdcard.
+                consider(dir, if (idx < 3) 2 else 1)
+            }
+        }
+        return results.sortedByDescending { it.lastModified }.take(40)
     }
 
     private fun ensureProperEngine(image: GuestImage): GuestImage {

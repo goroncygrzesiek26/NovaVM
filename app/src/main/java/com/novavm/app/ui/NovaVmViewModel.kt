@@ -37,6 +37,7 @@ import com.novavm.app.engine.AemuImageSummary
 import com.novavm.app.engine.AemuVmSettings
 import com.novavm.app.engine.DiskImageInfo
 import com.novavm.app.engine.HostCapabilities
+import com.novavm.app.engine.LocalFirmwareCandidate
 import com.novavm.app.engine.NativeEngine
 import com.novavm.app.engine.QmpConsoleEntry
 import com.novavm.app.engine.QmpTerminalController
@@ -93,9 +94,11 @@ data class NovaUiState(
     val importedRoms: List<ImportedRom> = emptyList(),
     val aemuImages: List<AemuImageSummary> = emptyList(),
     val aemuSettings: Map<String, AemuVmSettings> = emptyMap(),
+    val localFirmwareFiles: List<LocalFirmwareCandidate> = emptyList(),
     val qemuRuntimeReady: Boolean = false,
     val aemuImportProgress: Float? = null,
     val aemuImportStage: String = "",
+    val aemuImportStartedAtMs: Long? = null,
     val romCatalog: List<RomCatalogItem> = emptyList(),
     val romProbes: Map<String, DiskImageInfo> = emptyMap(),
     val messages: List<UiMessage> = emptyList(),
@@ -298,19 +301,48 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun importAemuImage(uri: Uri) {
-        val name = displayName(uri)
-        _state.update { it.copy(aemuImportProgress = 0f, aemuImportStage = "Preparing $name…") }
+    fun scanLocalFirmwareFiles() {
+        io {
+            val found = onDisk {
+                runCatching { app.aemuEngineAdapter.scanLocalFirmwareFiles() }.getOrDefault(emptyList())
+            }
+            _state.update { it.copy(localFirmwareFiles = found) }
+        }
+    }
+
+    fun importAemuImage(uri: Uri) = importAemuImages(listOf(uri))
+
+    fun importAemuImages(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        val sources = uris.map { it to displayName(it) }
+        runAemuImport(sources)
+    }
+
+    fun importAemuLocalFiles(files: List<LocalFirmwareCandidate>) {
+        if (files.isEmpty()) return
+        val sources = files.map { Uri.fromFile(File(it.path)) to it.name }
+        runAemuImport(sources)
+    }
+
+    private fun runAemuImport(sources: List<Pair<Uri, String>>) {
+        val label = if (sources.size == 1) sources.first().second else "${sources.size} files"
+        val startMs = System.currentTimeMillis()
+        _state.update {
+            it.copy(
+                aemuImportProgress = 0f,
+                aemuImportStage = "Preparing $label…",
+                aemuImportStartedAtMs = startMs
+            )
+        }
         io {
             try {
                 val imported = onDisk {
-                    app.aemuEngineAdapter.importImage(
-                        uri = uri,
-                        displayName = name,
+                    app.aemuEngineAdapter.importImages(
+                        sources = sources,
                         onProgress = { stage, progress ->
                             _state.update {
                                 it.copy(
-                                    aemuImportProgress = progress.coerceIn(0f, 1f),
+                                    aemuImportProgress = if (progress < 0f) -1f else progress.coerceIn(0f, 1f),
                                     aemuImportStage = stage
                                 )
                             }
@@ -318,17 +350,91 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
                     )
                 }
                 val images = onDisk { app.aemuEngineAdapter.listImages() }
+                val settings = onDisk {
+                    runCatching { app.aemuEngineAdapter.listAllSettings() }.getOrDefault(emptyMap())
+                }
                 _state.update {
                     it.copy(
                         aemuImages = images,
+                        aemuSettings = it.aemuSettings + settings,
                         aemuImportProgress = null,
-                        aemuImportStage = ""
+                        aemuImportStage = "",
+                        aemuImportStartedAtMs = null
                     )
                 }
-                toast("Imported AEMU image: ${imported.name} (API ${imported.api})")
+                val elapsedSec = ((System.currentTimeMillis() - startMs) / 1000L).coerceAtLeast(1L)
+                toast("Imported ${imported.name} (API ${imported.api}) in ${elapsedSec}s")
             } catch (t: Throwable) {
-                _state.update { it.copy(aemuImportProgress = null, aemuImportStage = "") }
-                toast("AEMU import failed: ${t.message ?: t.javaClass.simpleName}", isError = true)
+                _state.update {
+                    it.copy(
+                        aemuImportProgress = null,
+                        aemuImportStage = "",
+                        aemuImportStartedAtMs = null
+                    )
+                }
+                val msg = t.message ?: t.javaClass.simpleName
+                val cancelled = msg.contains("cancel", ignoreCase = true)
+                toast(if (cancelled) "Import cancelled" else "AEMU import failed: $msg", isError = !cancelled)
+            }
+        }
+    }
+
+    fun cancelAemuImport() {
+        app.aemuEngineAdapter.cancelImport()
+        _state.update { it.copy(aemuImportStage = "Cancelling import…") }
+    }
+
+    fun factoryResetAemuImage(imageId: String) {
+        toast("Wiping /data…")
+        io {
+            val ok = onDisk { app.aemuEngineAdapter.factoryResetImage(imageId) }
+            if (ok) toast("Factory reset complete (/data wiped)") else toast("Factory reset failed", isError = true)
+        }
+    }
+
+    fun cloneAemuImage(imageId: String) {
+        val startMs = System.currentTimeMillis()
+        _state.update {
+            it.copy(
+                aemuImportProgress = -1f,
+                aemuImportStage = "Cloning image (clean /data)…",
+                aemuImportStartedAtMs = startMs
+            )
+        }
+        io {
+            try {
+                val cloned = onDisk {
+                    app.aemuEngineAdapter.cloneImage(imageId) { stage ->
+                        _state.update { it.copy(aemuImportStage = "Cloning: $stage") }
+                    }
+                }
+                val images = onDisk { app.aemuEngineAdapter.listImages() }
+                val settings = onDisk {
+                    runCatching { app.aemuEngineAdapter.listAllSettings() }.getOrDefault(emptyMap())
+                }
+                _state.update {
+                    it.copy(
+                        aemuImages = images,
+                        aemuSettings = it.aemuSettings + settings,
+                        aemuImportProgress = null,
+                        aemuImportStage = "",
+                        aemuImportStartedAtMs = null
+                    )
+                }
+                if (cloned != null) {
+                    toast("Cloned image: ${cloned.name}")
+                } else {
+                    toast("Clone failed: image not found", isError = true)
+                }
+            } catch (t: Throwable) {
+                _state.update {
+                    it.copy(
+                        aemuImportProgress = null,
+                        aemuImportStage = "",
+                        aemuImportStartedAtMs = null
+                    )
+                }
+                toast("Clone failed: ${t.message ?: t.javaClass.simpleName}", isError = true)
             }
         }
     }
