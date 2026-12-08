@@ -402,7 +402,9 @@ class VmInstanceManager(
     fun resume(vmId: String): Boolean {
         val runtimeState = synchronized(lock) {
             val current = state(vmId) ?: return false
-            if (current.status != VmStatus.PAUSED) return false
+            if (current.status != VmStatus.PAUSED && current.status != VmStatus.CONSOLE_ONLY) {
+                return false
+            }
             current
         }
         val port = repository.get(vmId)?.qmpPort ?: runtimeState.qmpPort
