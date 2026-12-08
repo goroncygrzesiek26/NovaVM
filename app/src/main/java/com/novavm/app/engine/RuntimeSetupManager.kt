@@ -50,7 +50,7 @@ class RuntimeSetupManager(val rootDir: File) {
         const val FIRMWARE_DIR_NAME = "firmware"
         const val LIB_DIR_NAME = "lib"
         const val SHARE_QEMU_DIR_NAME = "share/qemu"
-        private const val BUNDLED_LIBS_MARKER = ".bundled_libs_v1"
+        private const val BUNDLED_LIBS_MARKER = ".bundled_libs_v2_gui"
 
         const val QEMU_AARCH64 = "qemu-system-aarch64"
         const val QEMU_X86_64 = "qemu-system-x86_64"

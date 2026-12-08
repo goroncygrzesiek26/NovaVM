@@ -176,7 +176,10 @@ fun CreateVmScreen(
                 }
                 Spacer(Modifier.height(10.dp))
                 FieldLabel("Backend")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     VmBackendType.entries.forEach { type ->
                         FilterChip(
                             selected = backend == type,

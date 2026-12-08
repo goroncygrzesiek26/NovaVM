@@ -92,6 +92,7 @@ data class NovaUiState(
     val capabilities: HostCapabilities = HostCapabilities.conservative(),
     val importedRoms: List<ImportedRom> = emptyList(),
     val aemuImages: List<AemuImageSummary> = emptyList(),
+    val aemuSettings: Map<String, AemuVmSettings> = emptyMap(),
     val aemuImportProgress: Float? = null,
     val aemuImportStage: String = "",
     val romCatalog: List<RomCatalogItem> = emptyList(),
@@ -246,6 +247,9 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
             val aemuImages = onDisk {
                 runCatching { app.aemuEngineAdapter.listImages() }.getOrDefault(emptyList())
             }
+            val aemuSettings = onDisk {
+                runCatching { app.aemuEngineAdapter.listAllSettings() }.getOrDefault(emptyMap())
+            }
             val probes = onDisk {
                 roms.associate { rom -> rom.id to NativeEngine.probeDiskImage(rom.absolutePath) }
             }
@@ -254,6 +258,7 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
                     vms = profiles,
                     importedRoms = roms,
                     aemuImages = aemuImages,
+                    aemuSettings = aemuSettings,
                     romProbes = probes,
                     romCatalog = app.romRepository.catalog,
                     capabilities = app.hostCapabilities,
@@ -319,28 +324,34 @@ class NovaVmViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun hostDisplayMetrics(): Triple<Int, Int, Int> =
+        app.aemuEngineAdapter.hostDisplayMetrics()
+
     fun loadAemuSettings(imageId: String): AemuVmSettings =
-        runCatching { app.aemuEngineAdapter.loadSettings(imageId) }.getOrNull() ?: AemuVmSettings()
+        _state.value.aemuSettings[imageId]
+            ?: runCatching { app.aemuEngineAdapter.loadSettings(imageId) }.getOrNull()
+            ?: AemuVmSettings()
 
     fun saveAemuSettings(vmId: String, imageId: String, settings: AemuVmSettings) {
         io {
-            val ok = onDisk { app.aemuEngineAdapter.saveSettings(imageId, settings) }
-            if (ok) {
+            val saved = onDisk { app.aemuEngineAdapter.saveSettings(imageId, settings) }
+            if (saved != null) {
+                _state.update { it.copy(aemuSettings = it.aemuSettings + (imageId to saved)) }
                 onDisk {
                     val profile = app.vmRepository.get(vmId)
                     if (profile != null) {
                         val hw = profile.hardware.copy(
-                            width = settings.width.coerceIn(320, 4096),
-                            height = settings.height.coerceIn(320, 4096),
-                            dpi = settings.density.coerceIn(120, 640),
-                            targetFps = settings.fbHz.coerceIn(15, 240),
-                            ramMb = if (settings.ramMb >= 256) settings.ramMb.coerceIn(256, 32768) else profile.hardware.ramMb
+                            width = saved.width.coerceIn(320, 4096),
+                            height = saved.height.coerceIn(320, 4096),
+                            dpi = saved.density.coerceIn(120, 640),
+                            targetFps = saved.fbHz.coerceIn(15, 240),
+                            ramMb = if (saved.ramMb >= 256) saved.ramMb.coerceIn(256, 32768) else profile.hardware.ramMb
                         )
                         app.vmRepository.update(profile.copy(hardware = hw))
                     }
                 }
                 refresh()
-                toast("Saved AEMU settings (applies on next boot)")
+                toast("Saved AEMU settings (${saved.width}x${saved.height} @ ${saved.density} DPI — applies on next boot)")
             } else {
                 toast("Failed to save AEMU settings", isError = true)
             }

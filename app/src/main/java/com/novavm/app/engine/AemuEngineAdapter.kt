@@ -2,7 +2,10 @@ package com.novavm.app.engine
 
 import android.content.Context
 import android.net.Uri
+import android.os.Build
+import android.util.DisplayMetrics
 import android.view.Surface
+import android.view.WindowManager
 import app.aemu.core.Engine
 import app.aemu.core.GuestImage
 import app.aemu.core.GuestLog
@@ -79,52 +82,85 @@ class AemuEngineAdapter(private val ctx: Context) {
     fun listImages(): List<AemuImageSummary> =
         ImageStore.list(ctx).map { it.toSummary() }
 
+    fun listAllSettings(): Map<String, AemuVmSettings> =
+        ImageStore.list(ctx).associate { it.id to it.settings.toAemuVmSettings() }
+
     fun findImage(id: String): AemuImageSummary? =
         ImageStore.get(ctx, id)?.toSummary()
 
-    fun loadSettings(imageId: String): AemuVmSettings? {
-        val s = ImageStore.get(ctx, imageId)?.settings ?: return null
-        return AemuVmSettings(
-            width = s.width,
-            height = s.height,
-            density = s.density,
-            fbHz = s.fbHz,
-            ramMb = s.ramMb,
-            hostResolution = s.hostResolution,
-            gpu = s.gpu,
-            hwui = s.hwui,
-            jit = s.jit,
-            lowRam = s.lowRam,
-            radio = s.radio,
-            wifi = s.wifi,
-            wifiSsid = s.wifiSsid,
-            wifiAutoConnect = s.wifiAutoConnect,
-            vpn = s.vpn,
-            netProxy = s.netProxy,
-            adbNet = s.adbNet,
-            magisk = s.magisk,
-            skipSetupWizard = s.skipSetupWizard,
-            disableGoogleApps = s.disableGoogleApps,
-            disableWatchdog = s.disableWatchdog,
-            useArtBootImage = s.useArtBootImage,
-            folderShare = s.folderShare,
-            camera = s.camera,
-            microphone = s.microphone,
-            bluetooth = s.bluetooth,
-            motionSensors = s.motionSensors,
-            vibration = s.vibration,
-            hostBattery = s.hostBattery,
-            imei = s.imei,
-            serial = s.serial
-        )
+    /**
+     * Returns the phone's full physical portrait screen size (rounded down to even numbers,
+     * matching AEmulator's DisplayGeometry.hostGuestSize) and native densityDpi.
+     */
+    @Suppress("DEPRECATION")
+    fun hostDisplayMetrics(): Triple<Int, Int, Int> {
+        val dm = ctx.resources.displayMetrics
+        val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+        val (rawW, rawH) = if (wm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val bounds = wm.maximumWindowMetrics.bounds
+            bounds.width() to bounds.height()
+        } else if (wm != null) {
+            val real = DisplayMetrics()
+            runCatching { wm.defaultDisplay?.getRealMetrics(real) }
+            if (real.widthPixels >= 320 && real.heightPixels >= 320) {
+                real.widthPixels to real.heightPixels
+            } else {
+                dm.widthPixels to dm.heightPixels
+            }
+        } else {
+            dm.widthPixels to dm.heightPixels
+        }
+        val portraitW = minOf(rawW, rawH).coerceAtLeast(320) and -2
+        val portraitH = maxOf(rawW, rawH).coerceAtLeast(320) and -2
+        val dpi = dm.densityDpi.coerceIn(120, 640)
+        return Triple(portraitW, portraitH, dpi)
     }
 
-    fun saveSettings(imageId: String, updated: AemuVmSettings): Boolean {
-        val image = ImageStore.get(ctx, imageId) ?: return false
-        val dm = ctx.resources.displayMetrics
-        val targetW = if (updated.hostResolution && dm.widthPixels >= 320) dm.widthPixels else updated.width
-        val targetH = if (updated.hostResolution && dm.heightPixels >= 320) dm.heightPixels else updated.height
-        val targetDpi = if (updated.hostResolution && dm.densityDpi in 120..640) dm.densityDpi else updated.density
+    fun loadSettings(imageId: String): AemuVmSettings? {
+        val s = ImageStore.get(ctx, imageId)?.settings ?: return null
+        return s.toAemuVmSettings()
+    }
+
+    private fun app.aemu.core.VmSettings.toAemuVmSettings(): AemuVmSettings = AemuVmSettings(
+        width = width,
+        height = height,
+        density = density,
+        fbHz = fbHz,
+        ramMb = ramMb,
+        hostResolution = hostResolution,
+        gpu = gpu,
+        hwui = hwui,
+        jit = jit,
+        lowRam = lowRam,
+        radio = radio,
+        wifi = wifi,
+        wifiSsid = wifiSsid,
+        wifiAutoConnect = wifiAutoConnect,
+        vpn = vpn,
+        netProxy = netProxy,
+        adbNet = adbNet,
+        magisk = magisk,
+        skipSetupWizard = skipSetupWizard,
+        disableGoogleApps = disableGoogleApps,
+        disableWatchdog = disableWatchdog,
+        useArtBootImage = useArtBootImage,
+        folderShare = folderShare,
+        camera = camera,
+        microphone = microphone,
+        bluetooth = bluetooth,
+        motionSensors = motionSensors,
+        vibration = vibration,
+        hostBattery = hostBattery,
+        imei = imei,
+        serial = serial
+    )
+
+    fun saveSettings(imageId: String, updated: AemuVmSettings): AemuVmSettings? {
+        val image = ImageStore.get(ctx, imageId) ?: return null
+        val (hostW, hostH, hostDpi) = hostDisplayMetrics()
+        val targetW = if (updated.hostResolution) hostW else updated.width
+        val targetH = if (updated.hostResolution) hostH else updated.height
+        val targetDpi = if (updated.hostResolution) hostDpi else updated.density
         val merged = image.settings.copy(
             width = targetW.coerceIn(320, 4096),
             height = targetH.coerceIn(320, 4096),
@@ -138,7 +174,7 @@ class AemuEngineAdapter(private val ctx: Context) {
             lowRam = updated.lowRam,
             radio = updated.radio,
             wifi = updated.wifi,
-            wifiSsid = updated.wifiSsid.trim().ifBlank { "AEmulator" },
+            wifiSsid = updated.wifiSsid.trim().ifBlank { "AEmulator-WiFi" },
             wifiAutoConnect = updated.wifiAutoConnect,
             vpn = updated.vpn,
             netProxy = updated.netProxy,
@@ -160,8 +196,8 @@ class AemuEngineAdapter(private val ctx: Context) {
         )
         return runCatching {
             ImageStore.save(ctx, image.copy(settings = merged))
-            true
-        }.getOrDefault(false)
+            merged.toAemuVmSettings()
+        }.getOrNull()
     }
 
     fun deleteImage(id: String): Boolean {
@@ -216,7 +252,19 @@ class AemuEngineAdapter(private val ctx: Context) {
             stop()
         }
         val rawImage = ImageStore.get(ctx, imageId) ?: return false
-        val image = ensureProperEngine(rawImage)
+        val checkedImage = ensureProperEngine(rawImage)
+        val image = if (checkedImage.settings.hostResolution && checkedImage.engine != Engine.GB) {
+            val (hostW, hostH, hostDpi) = hostDisplayMetrics()
+            checkedImage.copy(
+                settings = checkedImage.settings.copy(
+                    width = hostW,
+                    height = hostH,
+                    density = hostDpi
+                )
+            )
+        } else {
+            checkedImage
+        }
         val guest = GuestVm(ctx, image)
         guest.onLog(onLog)
         guest.onFrame = onFrame

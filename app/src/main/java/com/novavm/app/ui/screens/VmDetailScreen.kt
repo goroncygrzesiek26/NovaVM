@@ -281,8 +281,8 @@ fun VmDetailScreen(
 
         if (isAemu) {
             when (safeTab) {
-                0 -> AemuDisplayPerfTab(profile, vm)
-                1 -> AemuNetworkDevicesTab(profile, vm)
+                0 -> AemuDisplayPerfTab(profile, state, vm)
+                1 -> AemuNetworkDevicesTab(profile, state, vm)
                 else -> AemuDiagnosticsTab(profile, state, vm)
             }
         } else {
@@ -2542,9 +2542,11 @@ private fun AemuSwitchRow(
 }
 
 @Composable
-private fun AemuDisplayPerfTab(profile: VmProfile, vm: NovaVmViewModel) {
+private fun AemuDisplayPerfTab(profile: VmProfile, state: NovaUiState, vm: NovaVmViewModel) {
     val imageId = profile.aemuImageId
-    var s by remember(profile.id, imageId) { mutableStateOf(vm.loadAemuSettings(imageId)) }
+    val persisted = state.aemuSettings[imageId] ?: remember(profile.id, imageId) { vm.loadAemuSettings(imageId) }
+    val hostMetrics = remember { vm.hostDisplayMetrics() }
+    var s by remember(profile.id, imageId, persisted) { mutableStateOf(persisted) }
     var widthText by remember(s.width) { mutableStateOf(s.width.toString()) }
     var heightText by remember(s.height) { mutableStateOf(s.height.toString()) }
     var dpiText by remember(s.density) { mutableStateOf(s.density.toString()) }
@@ -2581,9 +2583,10 @@ private fun AemuDisplayPerfTab(profile: VmProfile, vm: NovaVmViewModel) {
                     ) {
                         presets.forEach { (pw, ph) ->
                             FilterChip(
-                                selected = s.width == pw && s.height == ph,
+                                selected = !s.hostResolution && s.width == pw && s.height == ph,
+                                enabled = !s.hostResolution,
                                 onClick = {
-                                    s = s.copy(width = pw, height = ph)
+                                    s = s.copy(width = pw, height = ph, hostResolution = false)
                                     widthText = pw.toString()
                                     heightText = ph.toString()
                                 },
@@ -2593,7 +2596,8 @@ private fun AemuDisplayPerfTab(profile: VmProfile, vm: NovaVmViewModel) {
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
-                            value = widthText,
+                            value = if (s.hostResolution) hostMetrics.first.toString() else widthText,
+                            enabled = !s.hostResolution,
                             onValueChange = { t ->
                                 val d = t.filter { it.isDigit() }.take(4)
                                 widthText = d
@@ -2605,7 +2609,8 @@ private fun AemuDisplayPerfTab(profile: VmProfile, vm: NovaVmViewModel) {
                             modifier = Modifier.weight(1f)
                         )
                         OutlinedTextField(
-                            value = heightText,
+                            value = if (s.hostResolution) hostMetrics.second.toString() else heightText,
+                            enabled = !s.hostResolution,
                             onValueChange = { t ->
                                 val d = t.filter { it.isDigit() }.take(4)
                                 heightText = d
@@ -2617,7 +2622,8 @@ private fun AemuDisplayPerfTab(profile: VmProfile, vm: NovaVmViewModel) {
                             modifier = Modifier.weight(1f)
                         )
                         OutlinedTextField(
-                            value = dpiText,
+                            value = if (s.hostResolution) hostMetrics.third.toString() else dpiText,
+                            enabled = !s.hostResolution,
                             onValueChange = { t ->
                                 val d = t.filter { it.isDigit() }.take(3)
                                 dpiText = d
@@ -2640,9 +2646,24 @@ private fun AemuDisplayPerfTab(profile: VmProfile, vm: NovaVmViewModel) {
                     }
                     AemuSwitchRow(
                         title = "Match Host Resolution",
-                        subtitle = "Use phone's native screen size",
+                        subtitle = if (s.hostResolution) {
+                            "Using phone's native screen (${hostMetrics.first}x${hostMetrics.second} @ ${hostMetrics.third} DPI)"
+                        } else {
+                            "Use phone's native screen (${hostMetrics.first}x${hostMetrics.second} @ ${hostMetrics.third} DPI)"
+                        },
                         checked = s.hostResolution,
-                        onCheckedChange = { s = s.copy(hostResolution = it) }
+                        onCheckedChange = { enabled ->
+                            s = if (enabled) {
+                                s.copy(
+                                    hostResolution = true,
+                                    width = hostMetrics.first,
+                                    height = hostMetrics.second,
+                                    density = hostMetrics.third
+                                )
+                            } else {
+                                s.copy(hostResolution = false)
+                            }
+                        }
                     )
                 }
             }
@@ -2711,9 +2732,10 @@ private fun AemuDisplayPerfTab(profile: VmProfile, vm: NovaVmViewModel) {
 }
 
 @Composable
-private fun AemuNetworkDevicesTab(profile: VmProfile, vm: NovaVmViewModel) {
+private fun AemuNetworkDevicesTab(profile: VmProfile, state: NovaUiState, vm: NovaVmViewModel) {
     val imageId = profile.aemuImageId
-    var s by remember(profile.id, imageId) { mutableStateOf(vm.loadAemuSettings(imageId)) }
+    val persisted = state.aemuSettings[imageId] ?: remember(profile.id, imageId) { vm.loadAemuSettings(imageId) }
+    var s by remember(profile.id, imageId, persisted) { mutableStateOf(persisted) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
