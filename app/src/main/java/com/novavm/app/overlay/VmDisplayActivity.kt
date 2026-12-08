@@ -464,8 +464,7 @@ class VmDisplayActivity : ComponentActivity() {
      * explicitly switch back to the console. Applies in PiP too so PiP doesn't freeze on
      * a static `STAGE 5 / SYSTEM READY` console frame.
      */
-    private fun isVirtualDesktopVisible(): Boolean =
-        bootCompleted && !rfbConnected && !forceConsoleMode
+    private fun isVirtualDesktopVisible(): Boolean = false
 
     /** Reads shared folder contents and staged APKs on an IO thread to avoid blocking the first frame. */
     private fun refreshVirtualDesktopContent(loaded: VmProfile) {
