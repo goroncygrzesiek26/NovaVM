@@ -7,7 +7,9 @@ plugins {
 
 android {
     namespace 'com.novavm.app'
-    compileSdk 34
+    // Raised from 34: the embedded AEmulator module uses Compose 2025.x,
+    // whose AAR metadata requires compileSdk 35+.
+    compileSdk 36
     buildToolsVersion "35.0.0"
     ndkVersion "28.2.13676358"
 
