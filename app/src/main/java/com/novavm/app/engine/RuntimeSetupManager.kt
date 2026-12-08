@@ -371,7 +371,7 @@ class RuntimeSetupManager(val rootDir: File) {
     }
 
     /**
-     * Extracts bundled QEMU shared libraries (`lib/*`) and BIOS/ROM files (`share/qemu/*`)
+     * Extracts bundled QEMU shared libraries (under `lib/`) and BIOS/ROM files (under `share/qemu/`)
      * from an APK asset zip once per install into `runtime/lib/` and `runtime/share/qemu/`.
      */
     @Synchronized
