@@ -237,7 +237,14 @@ fun VmDetailScreen(
                 accent = if (status == VmStatus.RUNNING ||
                     status == VmStatus.CONSOLE_ONLY
                 ) NovaPalette.Coral else NovaPalette.Emerald,
-                onClick = { vm.toggleRunning(profile.id) }
+                onClick = {
+                    val wasRunning = status == VmStatus.RUNNING || status == VmStatus.PAUSED || status == VmStatus.CONSOLE_ONLY
+                    vm.toggleRunning(profile.id)
+                    val isAemu = profile.backendType == VmBackendType.AEMU || profile.aemuImageId.isNotBlank()
+                    if (!wasRunning && isAemu) {
+                        onOpenDisplay(profile.id)
+                    }
+                }
             )
             ActionChip(Icons.Default.OpenInFull, "Fullscreen", NovaPalette.Cyan) {
                 onOpenDisplay(profile.id)

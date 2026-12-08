@@ -62,6 +62,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.novavm.app.data.VmBackendType
 import com.novavm.app.data.VmProfile
 import com.novavm.app.data.VmStatus
 import com.novavm.app.ui.NovaUiState
@@ -190,7 +191,16 @@ fun HomeScreen(
                     VmInstanceCard(
                         profile = profile,
                         state = state,
-                        onToggleRun = { gated(profile) { vm.toggleRunning(profile.id) } },
+                        onToggleRun = {
+                            gated(profile) {
+                                val wasRunning = state.runtimeOf(profile.id)?.isRunning == true
+                                vm.toggleRunning(profile.id)
+                                val isAemu = profile.backendType == VmBackendType.AEMU || profile.aemuImageId.isNotBlank()
+                                if (!wasRunning && isAemu) {
+                                    onOpenDisplay(profile.id)
+                                }
+                            }
+                        },
                         onOpenDisplay = { gated(profile) { onOpenDisplay(profile.id) } },
                         onFloating = { gated(profile) { onOpenFloating(profile.id) } },
                         onSettings = { gated(profile) { onOpenSettings(profile.id) } },
