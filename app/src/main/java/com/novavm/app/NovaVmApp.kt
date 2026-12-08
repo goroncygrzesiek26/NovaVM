@@ -34,6 +34,22 @@ import java.util.concurrent.ConcurrentHashMap
  */
 class NovaVmApp : Application() {
 
+    override fun onCreate() {
+        super.onCreate()
+        // Extract bundled QEMU shared libraries (runtime/lib) and BIOS files (runtime/share/qemu)
+        // in the background so downloaded Termux QEMU binaries can link immediately.
+        Thread(
+            {
+                runCatching {
+                    runtimeSetupManager.installBundledLibsIfNeeded {
+                        runCatching { assets.open("qemu-runtime-libs.zip") }.getOrNull()
+                    }
+                }
+            },
+            "novavm-lib-extract"
+        ).apply { isDaemon = true }.start()
+    }
+
     val storageRoot: File get() = File(filesDir, "novavm")
 
     val hostCapabilities: HostCapabilities by lazy {

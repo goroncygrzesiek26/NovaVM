@@ -58,11 +58,56 @@ class QemuBackend(private val logger: (String) -> Unit = {}) : VmBackend {
             "tcp:127.0.0.1:${profile.qmpPort},server=on,wait=off"
         )
 
-        // Bootable kernel, when the profile points at one. The kernel command
-        // line is passed through verbatim: commas are literal here.
-        if (profile.romPath.isNotBlank()) {
-            args += listOf("-kernel", escapeValue(profile.romPath))
-            args += listOf("-append", buildKernelCmdline(profile))
+        // If QEMU is launched from our private runtime/bin/ directory, wire up
+        // sibling runtime/share/qemu (SeaBIOS, VGABIOS, efi-virtio.rom) and
+        // ARM64 EDK2 UEFI firmware automatically.
+        val runtimeRoot = binaryPath?.let { File(it).parentFile?.parentFile }
+        val shareQemuDir = runtimeRoot?.let { File(it, "share/qemu") }?.takeIf { it.isDirectory }
+        if (shareQemuDir != null) {
+            args += listOf("-L", escapeValue(shareQemuDir.absolutePath))
+        }
+
+        // Boot media: distinguish actual Linux kernel binaries from disk images / ISOs.
+        // Passing an ext4 .img or .iso to -kernel causes QEMU to abort immediately.
+        val romPath = profile.romPath.trim()
+        val romKind = classifyBootMedia(romPath)
+        if (arch == VmArchitecture.ARM64 && romKind != BootMediaKind.KERNEL) {
+            val uefiFirmware = runtimeRoot?.let { File(it, "firmware/${RuntimeSetupManager.UEFI_AARCH64}") }
+                ?.takeIf { it.isFile && it.length() > 0L }
+            if (uefiFirmware != null) {
+                args += listOf("-bios", escapeValue(uefiFirmware.absolutePath))
+            }
+            // UEFI / Linux / Android guests on ARM64 virt need USB HID devices for input.
+            args += listOf("-device", "qemu-xhci", "-device", "usb-kbd", "-device", "usb-tablet")
+        }
+
+        when (romKind) {
+            BootMediaKind.ISO -> {
+                if (arch == VmArchitecture.ARM64) {
+                    args += listOf("-device", "virtio-scsi-pci,id=scsi0")
+                    args += listOf(
+                        "-drive",
+                        "file=${escapeValue(romPath)},media=cdrom,readonly=on,if=none,id=cd0"
+                    )
+                    args += listOf("-device", "scsi-cd,drive=cd0,bus=scsi0.0,bootindex=1")
+                } else {
+                    args += listOf("-cdrom", escapeValue(romPath), "-boot", "d")
+                }
+            }
+            BootMediaKind.DISK_IMAGE -> {
+                val romDrive = buildString {
+                    append("file=").append(escapeValue(romPath))
+                    append(",if=virtio")
+                    append(",format=").append(diskFormatFor(romPath))
+                    append(",cache=writeback")
+                }
+                args += listOf("-drive", romDrive)
+            }
+            BootMediaKind.KERNEL -> {
+                args += listOf("-kernel", escapeValue(romPath))
+                args += listOf("-append", buildKernelCmdline(profile))
+            }
+            BootMediaKind.NONE -> Unit
         }
 
         // Root disk. `if=virtio` makes QEMU instantiate the matching
@@ -216,6 +261,24 @@ class QemuBackend(private val logger: (String) -> Unit = {}) : VmBackend {
             addAll(gpsKernelArgs(profile))
             add("qemu=1")
         }.joinToString(" ")
+    }
+
+    /** Classifies [romPath] so disk images / ISOs are attached as drives instead of `-kernel`. */
+    internal enum class BootMediaKind { NONE, ISO, DISK_IMAGE, KERNEL }
+
+    internal fun classifyBootMedia(romPath: String): BootMediaKind {
+        if (romPath.isBlank()) return BootMediaKind.NONE
+        val lower = romPath.lowercase(Locale.US)
+        return when {
+            lower.endsWith(".iso") -> BootMediaKind.ISO
+            lower.endsWith(".img") ||
+                lower.endsWith(".qcow2") ||
+                lower.endsWith(".raw") ||
+                lower.endsWith(".vhd") ||
+                lower.endsWith(".vhdx") ||
+                lower.endsWith(".vmdk") -> BootMediaKind.DISK_IMAGE
+            else -> BootMediaKind.KERNEL
+        }
     }
 
     /** Locale-stable fixed-point rendering that never emits a comma. */

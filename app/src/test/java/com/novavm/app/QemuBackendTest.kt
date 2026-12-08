@@ -200,6 +200,31 @@ class QemuBackendTest {
     }
 
     @Test
+    fun `ISO and disk ROM paths attach as cdrom or virtio drive instead of kernel`() {
+        val armIso = backend.buildLaunchCommand(
+            profile(architecture = VmArchitecture.ARM64, romPath = "/tmp/alpine-virt-aarch64.iso"),
+            capabilities()
+        )
+        assertFalse(armIso.contains("-kernel"))
+        assertTrue(armIso.any { it.contains("media=cdrom") && it.contains("alpine-virt-aarch64.iso") })
+        assertTrue(armIso.contains("scsi-cd,drive=cd0,bus=scsi0.0,bootindex=1"))
+
+        val x86Iso = backend.buildLaunchCommand(
+            profile(architecture = VmArchitecture.X86_64, romPath = "/tmp/android-x86.iso"),
+            capabilities()
+        )
+        assertFalse(x86Iso.contains("-kernel"))
+        assertEquals("/tmp/android-x86.iso", valueOf(x86Iso, "-cdrom"))
+
+        val rawImg = backend.buildLaunchCommand(
+            profile(architecture = VmArchitecture.ARM64, romPath = "/tmp/system.img"),
+            capabilities()
+        )
+        assertFalse(rawImg.contains("-kernel"))
+        assertTrue(rawImg.any { it.startsWith("file=/tmp/system.img") && it.contains("if=virtio") })
+    }
+
+    @Test
     fun `no kernel arguments when ROM path is blank`() {
         val command = backend.buildLaunchCommand(profile(romPath = ""), capabilities())
         assertFalse(command.contains("-kernel"))

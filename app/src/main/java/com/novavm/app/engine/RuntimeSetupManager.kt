@@ -38,10 +38,19 @@ class RuntimeSetupManager(val rootDir: File) {
     /** UEFI firmware directory. */
     val firmwareDir: File = File(runtimeDir, FIRMWARE_DIR_NAME)
 
+    /** Shared libraries required by Termux-built QEMU binaries (`LD_LIBRARY_PATH`). */
+    val libDir: File = File(runtimeDir, LIB_DIR_NAME)
+
+    /** QEMU ROM/BIOS data directory (`-L`, e.g. SeaBIOS, VGABIOS, efi-virtio.rom). */
+    val shareQemuDir: File = File(runtimeDir, SHARE_QEMU_DIR_NAME)
+
     companion object {
         const val RUNTIME_DIR_NAME = "runtime"
         const val BIN_DIR_NAME = "bin"
         const val FIRMWARE_DIR_NAME = "firmware"
+        const val LIB_DIR_NAME = "lib"
+        const val SHARE_QEMU_DIR_NAME = "share/qemu"
+        private const val BUNDLED_LIBS_MARKER = ".bundled_libs_v1"
 
         const val QEMU_AARCH64 = "qemu-system-aarch64"
         const val QEMU_X86_64 = "qemu-system-x86_64"
@@ -359,6 +368,83 @@ class RuntimeSetupManager(val rootDir: File) {
             target.setExecutable(true, false)
         }
         return target to extractedBytes
+    }
+
+    /**
+     * Extracts bundled QEMU shared libraries (`lib/*`) and BIOS/ROM files (`share/qemu/*`)
+     * from an APK asset zip once per install into `runtime/lib/` and `runtime/share/qemu/`.
+     */
+    @Synchronized
+    fun installBundledLibsIfNeeded(openAsset: () -> InputStream?): Int {
+        val marker = File(runtimeDir, BUNDLED_LIBS_MARKER)
+        if (marker.isFile && libDir.isDirectory && (libDir.list()?.isNotEmpty() == true)) {
+            return 0
+        }
+        val stream = openAsset() ?: return 0
+        var count = 0
+        val canonicalRoot = runtimeDir.canonicalFile
+        ensureDir(libDir)
+        ensureDir(shareQemuDir)
+
+        stream.use { raw ->
+            ZipInputStream(BufferedInputStream(raw)).use { zip ->
+                while (true) {
+                    val entry = zip.nextEntry ?: break
+                    if (entry.isDirectory) {
+                        zip.closeEntry()
+                        continue
+                    }
+                    val normalized = entry.name.replace('\\', '/').trimStart('/')
+                    if (normalized.contains("..") || normalized.contains(':')) {
+                        zip.closeEntry()
+                        continue
+                    }
+                    val target: File? = when {
+                        normalized.startsWith("lib/") -> {
+                            val base = normalized.substringAfterLast('/')
+                            if (base.isNotBlank()) File(libDir, base) else null
+                        }
+                        normalized.startsWith("share/qemu/") -> {
+                            val rel = normalized.removePrefix("share/qemu/")
+                            if (rel.isNotBlank()) File(shareQemuDir, rel) else null
+                        }
+                        else -> null
+                    }
+                    if (target == null) {
+                        zip.closeEntry()
+                        continue
+                    }
+                    val parent = target.parentFile
+                    if (parent != null) ensureDir(parent)
+                    val canonicalTarget = target.absoluteFile.canonicalFile
+                    if (!canonicalTarget.path.startsWith(canonicalRoot.path + File.separator)) {
+                        zip.closeEntry()
+                        continue
+                    }
+                    val temp = File(target.parentFile, target.name + TMP_SUFFIX)
+                    temp.delete()
+                    try {
+                        temp.outputStream().use { out -> zip.copyTo(out, COPY_BUFFER) }
+                        if (target.exists()) target.delete()
+                        if (!temp.renameTo(target)) {
+                            temp.copyTo(target, overwrite = true)
+                            temp.delete()
+                        }
+                        target.setReadable(true, false)
+                        count++
+                    } catch (error: Throwable) {
+                        temp.delete()
+                        throw error
+                    } finally {
+                        zip.closeEntry()
+                    }
+                }
+            }
+        }
+        if (count > 0) {
+            marker.writeText("count=$count\n")
+        }
+        return count
     }
 
     // --------------------------------------------------------------- helpers

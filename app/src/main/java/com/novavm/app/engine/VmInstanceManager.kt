@@ -610,7 +610,19 @@ class VmInstanceManager(
         return try {
             val builder = ProcessBuilder(command).redirectErrorStream(true)
             val workingDir = repository.vmDir(vmId)
-            if (workingDir.isDirectory) builder.directory(workingDir)
+            if (workingDir.isDirectory) {
+                builder.directory(workingDir)
+                builder.environment()["TMPDIR"] = workingDir.absolutePath
+            }
+            val libDirs = buildList {
+                runtimeSetup?.libDir?.takeIf { it.isDirectory }?.let { add(it.absolutePath) }
+                val termuxLib = File("/data/data/com.termux/files/usr/lib")
+                if (termuxLib.isDirectory) add(termuxLib.absolutePath)
+                builder.environment()["LD_LIBRARY_PATH"]?.takeIf { it.isNotBlank() }?.let { add(it) }
+            }
+            if (libDirs.isNotEmpty()) {
+                builder.environment()["LD_LIBRARY_PATH"] = libDirs.joinToString(":")
+            }
             val process = builder.start()
             processes[vmId] = process
             startOutputPump(vmId, process)
