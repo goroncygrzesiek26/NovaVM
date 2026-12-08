@@ -208,7 +208,9 @@ fun VmDetailScreen(
                 ) {
                     NovaTag(profile.architecture.name, NovaPalette.Violet)
                     NovaTag(runtime?.backendName?.split(" ")?.first() ?: profile.backendType.name, NovaPalette.Cyan)
-                    NovaTag("VNC :${profile.vncPort}", NovaPalette.TextMuted)
+                    if (profile.backendType != VmBackendType.AEMU && profile.aemuImageId.isBlank()) {
+                        NovaTag("VNC :${profile.vncPort}", NovaPalette.TextMuted)
+                    }
                 }
             }
             StatusPill(status)
@@ -336,6 +338,45 @@ private fun HardwareTab(profile: VmProfile, vm: NovaVmViewModel) {
                         colors = detailChipColors()
                     )
                 }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = width.toString(),
+                    onValueChange = { text ->
+                        text.filter { it.isDigit() }.toIntOrNull()?.let { v ->
+                            width = v.coerceIn(320, 4096)
+                        }
+                    },
+                    label = { Text("Width (px)", fontSize = 11.sp) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = height.toString(),
+                    onValueChange = { text ->
+                        text.filter { it.isDigit() }.toIntOrNull()?.let { v ->
+                            height = v.coerceIn(320, 4096)
+                        }
+                    },
+                    label = { Text("Height (px)", fontSize = 11.sp) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = ram.toString(),
+                    onValueChange = { text ->
+                        text.filter { it.isDigit() }.toIntOrNull()?.let { v ->
+                            ram = v.coerceIn(256, 32768)
+                        }
+                    },
+                    label = { Text("RAM (MB)", fontSize = 11.sp) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.weight(1f)
+                )
             }
             Spacer(Modifier.height(8.dp))
             Text("Refresh Rate", color = NovaPalette.TextSecondary, fontSize = 12.sp)

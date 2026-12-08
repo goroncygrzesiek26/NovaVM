@@ -1367,44 +1367,63 @@ private fun AemuRootfsSection(
                 )
             } else {
                 images.forEach { img ->
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
                             .background(NovaPalette.SurfaceElevated)
                             .padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 text = img.name,
                                 color = NovaPalette.TextPrimary,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                modifier = Modifier.weight(1f)
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                NovaTag("API ${img.api}", NovaPalette.Cyan)
-                                NovaTag(img.engine, NovaPalette.Emerald)
-                                NovaTag(img.abi, NovaPalette.TextSecondary)
-                                if (img.sizeBytes > 0L) {
-                                    NovaTag(formatBytes(img.sizeBytes), NovaPalette.TextMuted)
-                                }
+                            IconButton(
+                                onClick = { onDelete(img) },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Delete,
+                                    contentDescription = "Delete image",
+                                    tint = NovaPalette.Coral,
+                                    modifier = Modifier.size(18.dp)
+                                )
                             }
                         }
-                        TextButton(onClick = { onCreateVm(img) }) {
-                            Text("Create VM", color = NovaPalette.Cyan, fontSize = 12.sp)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            NovaTag("API ${img.api}", NovaPalette.Cyan)
+                            NovaTag(img.engine, NovaPalette.Emerald)
+                            NovaTag(img.abi, NovaPalette.TextSecondary)
+                            if (img.sizeBytes > 0L) {
+                                NovaTag(formatBytes(img.sizeBytes), NovaPalette.TextMuted)
+                            }
                         }
-                        IconButton(onClick = { onDelete(img) }) {
-                            Icon(
-                                imageVector = Icons.Default.Delete,
-                                contentDescription = "Delete image",
-                                tint = NovaPalette.Coral,
-                                modifier = Modifier.size(18.dp)
-                            )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            OutlinedButton(
+                                onClick = { onCreateVm(img) },
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                            ) {
+                                Text("Create VM", color = NovaPalette.Cyan, fontSize = 12.sp)
+                            }
                         }
                     }
                 }

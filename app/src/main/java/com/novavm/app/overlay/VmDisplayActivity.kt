@@ -279,7 +279,11 @@ class VmDisplayActivity : ComponentActivity() {
                         if (completed) refreshVirtualDesktopContentIfVisible(loaded)
                         sourceLabel = when {
                             rfbConnected -> "Guest RFB"
-                            completed -> "Sandbox Desktop"
+                            completed -> if (profile?.backendType == VmBackendType.AEMU || !profile?.aemuImageId.isNullOrBlank()) {
+                                "AEMU · Live GPU"
+                            } else {
+                                "Live Display"
+                            }
                             else -> "Boot Console"
                         }
                         backendLabel = application.vmInstanceManager.state(loaded.id)?.backendName
@@ -727,13 +731,42 @@ class VmDisplayActivity : ComponentActivity() {
         }
     }
 
+    private fun isAemuActive(): Boolean {
+        val p = profile ?: return false
+        return p.backendType == VmBackendType.AEMU || p.aemuImageId.isNotBlank()
+    }
+
+    private fun tapAemuKey(linuxKeyCode: Int) {
+        val aemu = NovaVmApp.from(this).aemuEngineAdapter
+        aemu.sendKey(linuxKeyCode, true)
+        aemu.sendKey(linuxKeyCode, false)
+    }
+
     private fun sendKeysym(keysym: Int) {
+        if (isAemuActive()) {
+            val code = when (keysym) {
+                0xFF1B -> 158 // KEY_BACK
+                0xFF50 -> 172 // KEY_HOMEPAGE
+                0xFF67 -> 580 // KEY_APPSELECT
+                else -> 158
+            }
+            tapAemuKey(code)
+            return
+        }
         val display = pipeline ?: return
         if (display.sendKey(keysym)) return
         display.appendConsole("[ .. ] keysym 0x${keysym.toString(16)} queued (console mode)")
     }
 
     private fun consoleInput(label: String) {
+        if (isAemuActive()) {
+            when (label) {
+                "home" -> tapAemuKey(172) // KEY_HOMEPAGE
+                "recents" -> tapAemuKey(580) // KEY_APPSELECT
+                else -> tapAemuKey(158) // KEY_BACK
+            }
+            return
+        }
         val display = pipeline ?: return
         if (display.rfbConnected) {
             val keysym = when (label) {
@@ -1384,12 +1417,6 @@ private fun HudBottomBar(
         HudNavItem(Icons.AutoMirrored.Filled.ArrowBack, "Back", NovaPalette.TextPrimary, onNavBack)
         HudNavItem(Icons.Default.Home, "Home", NovaPalette.TextPrimary, onNavHome)
         HudNavItem(Icons.Default.Apps, "Recents", NovaPalette.TextPrimary, onNavRecents)
-        HudNavItem(
-            icon = if (consoleMode) Icons.Default.PhoneAndroid else Icons.Default.Terminal,
-            label = "Console / Desktop",
-            tint = if (consoleMode) NovaPalette.Amber else NovaPalette.Cyan,
-            onClick = onToggleConsoleMode
-        )
         HudNavItem(Icons.AutoMirrored.Filled.VolumeUp, "Vol+", NovaPalette.TextSecondary, onVolumeUp)
         HudNavItem(Icons.AutoMirrored.Filled.VolumeDown, "Vol-", NovaPalette.TextSecondary, onVolumeDown)
         HudNavItem(Icons.Default.PictureInPictureAlt, "PiP", NovaPalette.Cyan, onPip)

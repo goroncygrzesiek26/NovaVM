@@ -3,6 +3,7 @@ package com.novavm.app.engine
 import android.content.Context
 import android.net.Uri
 import android.view.Surface
+import app.aemu.core.Engine
 import app.aemu.core.GuestImage
 import app.aemu.core.GuestLog
 import app.aemu.core.GuestVm
@@ -65,8 +66,21 @@ class AemuEngineAdapter(private val ctx: Context) {
         onLog: (String) -> Unit = {}
     ): AemuImageSummary {
         val importer = Importer(ctx, onProgress, onLog)
-        val imported = importer.import(uri, displayName)
+        val raw = importer.import(uri, displayName)
+        val imported = ensureProperEngine(raw)
         return imported.toSummary()
+    }
+
+    private fun ensureProperEngine(image: GuestImage): GuestImage {
+        val isArm64 = image.abi.contains("arm64", ignoreCase = true) ||
+            image.abi.contains("aarch64", ignoreCase = true)
+        return if (isArm64 && image.engine == Engine.KK) {
+            val fixed = image.copy(engine = Engine.N64)
+            runCatching { ImageStore.save(ctx, fixed) }
+            fixed
+        } else {
+            image
+        }
     }
 
     /** Path to the guest software framebuffer (`dev/graphics/fb0`) for [imageId]. */
@@ -84,7 +98,8 @@ class AemuEngineAdapter(private val ctx: Context) {
             if (activeVmId == vmId) return true
             stop()
         }
-        val image = ImageStore.get(ctx, imageId) ?: return false
+        val rawImage = ImageStore.get(ctx, imageId) ?: return false
+        val image = ensureProperEngine(rawImage)
         val guest = GuestVm(ctx, image)
         guest.onLog(onLog)
         guest.onFrame = onFrame
