@@ -1132,8 +1132,8 @@ private fun VmDisplayScreen(
                         if (isAemuVm) {
                             val w = view.width.coerceAtLeast(1)
                             val h = view.height.coerceAtLeast(1)
-                            val guestW = profile.hardware.width.coerceAtLeast(1)
-                            val guestH = profile.hardware.height.coerceAtLeast(1)
+                            val (guestW, guestH) = aemu.guestDisplaySize()
+                                ?: (profile.hardware.width.coerceAtLeast(1) to profile.hardware.height.coerceAtLeast(1))
                             val action = event.actionMasked
                             val points = if (action == android.view.MotionEvent.ACTION_UP ||
                                 action == android.view.MotionEvent.ACTION_CANCEL

@@ -165,6 +165,12 @@ class AemuEngineAdapter(private val ctx: Context) {
     }
 
     @Synchronized
+    fun guestDisplaySize(): Pair<Int, Int>? {
+        val s = vm?.img?.settings ?: return null
+        return s.width.coerceAtLeast(1) to s.height.coerceAtLeast(1)
+    }
+
+    @Synchronized
     fun sendTouch(points: List<Triple<Int, Int, Int>>) {
         val guest = vm ?: return
         val mapped = points.map { (id, x, y) -> InputService.P(id, x, y) }
