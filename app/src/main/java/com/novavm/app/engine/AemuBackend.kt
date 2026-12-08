@@ -15,8 +15,8 @@ class AemuBackend : VmBackend {
     override val backendType: VmBackendType = VmBackendType.AEMU
 
     override fun isSupported(capabilities: HostCapabilities): Boolean =
-        capabilities.abi.contains("arm64", ignoreCase = true) ||
-            capabilities.abi.contains("aarch64", ignoreCase = true)
+        capabilities.primaryAbi.contains("arm64", ignoreCase = true) ||
+            capabilities.primaryAbi.contains("aarch64", ignoreCase = true)
 
     override fun buildLaunchCommand(
         profile: VmProfile,
